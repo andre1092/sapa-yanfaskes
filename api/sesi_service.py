@@ -571,7 +571,8 @@ async def _penjaga(loop, kolam: _KolamLoop) -> None:
         await loop.create_future()
     except GeneratorExit:
         # Coroutine dibuang GC (loopnya ditutup tanpa membatalkan tugas). GC bisa jalan saat thread ini memegang
-        # _registri_kunci (kunci tidak reentrant), jadi tanpa kunci dan tanpa await: hentikan saja koneksi siaga.
+        # _registri_kunci (kunci tidak reentrant), jadi tanpa kunci dan tanpa await: coba terminate() koneksi siaga.
+        # Di loop yang sudah ditutup terminate() bisa galat (hanya dicatat); soketnya lalu dilepas GC.
         kolam.ditutup = True
         kolam.buang_semua()
         raise

@@ -880,8 +880,10 @@ def test_penjaga_yatim_yang_dibuang_gc_tidak_mengunci_registri(db, monkeypatch):
     loop.close()
     kolam = ss._kolam_per_loop[loop]
     conn = db["koneksi"][0]
+    dipanggil = []
 
     def gagal_berhenti():
+        dipanggil.append(1)
         raise RuntimeError("terminate gagal")
     conn.terminate = gagal_berhenti
 
@@ -892,7 +894,7 @@ def test_penjaga_yatim_yang_dibuang_gc_tidak_mengunci_registri(db, monkeypatch):
     t.start()
     t.join(2)
     assert not t.is_alive(), "penjaga menunggu _registri_kunci yang dipegang thread-nya sendiri"
-    assert kolam.ditutup and kolam.siaga == []
+    assert kolam.ditutup and kolam.siaga == [] and dipanggil == [1]  # terminate() dicoba; galatnya ditelan
 
 
 def test_galat_saat_menghentikan_koneksi_tidak_menutupi_galat_asli(db):

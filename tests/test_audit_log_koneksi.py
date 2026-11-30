@@ -2,6 +2,7 @@
 import asyncio
 import gc
 import logging
+import threading
 import time
 import weakref
 
@@ -498,3 +499,30 @@ def test_tanpa_dsn_tidak_ada_koneksi(db, monkeypatch, caplog):
 ])
 def test_aturan_pencatatan_tidak_berubah(method, path, status, query, harap):
     assert audit_log.should_record(method, path, status, query) is harap
+
+
+def test_penjaga_yatim_yang_dibuang_gc_tidak_mengunci_registri(db, monkeypatch):
+    """Kembaran tes di test_sesi_koneksi: GC menutup coroutine penjaga loop yang ditutup tanpa membatalkan tugas
+    saat thread ini memegang _registri_kunci. Penjaga tidak boleh menunggu kunci itu, dan terminate() yang gagal
+    tidak boleh menahannya."""
+    monkeypatch.setattr(audit_log, "_registri_kunci", threading.Lock())  # bila deadlock, hanya kunci tiruan tertahan
+    loop = asyncio.new_event_loop()
+    loop.run_until_complete(audit_log.record(_entri()))
+    loop.close()
+    wadah = audit_log._wadah_per_loop[loop]
+    conn = db["koneksi"][0]
+    dipanggil = []
+
+    def gagal_berhenti():
+        dipanggil.append(1)
+        raise RuntimeError("terminate gagal")
+    conn.terminate = gagal_berhenti
+
+    def gc_di_dalam_kunci():
+        with audit_log._registri_kunci:
+            wadah.penjaga.get_coro().close()  # yang dilakukan GC pada coroutine yang masih menunggu
+    t = threading.Thread(target=gc_di_dalam_kunci, daemon=True)
+    t.start()
+    t.join(2)
+    assert not t.is_alive(), "penjaga menunggu _registri_kunci yang dipegang thread-nya sendiri"
+    assert wadah.ditutup and wadah.siaga == [] and dipanggil == [1]  # terminate() dicoba; galatnya ditelan
