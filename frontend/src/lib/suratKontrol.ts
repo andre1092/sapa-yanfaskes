@@ -95,6 +95,13 @@ export function urutFaskes(faskes: BarisFaskes[], status: PilihanStatus): BarisF
     .sort((a, b) => urutTotal(a[0], b[0]) || a[1] - b[1]).map(([f]) => f);
 }
 
+/** Pilihan dropdown faskes: hanya yang punya data di jenis dan status terpilih (CEO 2026-11-30), urut nama. */
+export function daftarFaskes(data: DataBulan | null, jenis: PilihanJenis, status: PilihanStatus): { kode: string; nama: string }[] {
+  if (!data) return [];
+  return urutFaskes(gabungJenis(data, jenis).faskes, status).map(f => ({ kode: f.kode, nama: f.nama }))
+    .sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
+}
+
 /** Revisi v1.1 #7: semua poli (tanpa "Poli lain"), menurun, mengikuti filter status. */
 export function urutPoli(poli: BarisPoli[], status: PilihanStatus): BarisPoli[] {
   return poli.map((p, i) => [{ nama: p.nama, ...saringStatus(p, status) }, i] as const).filter(([p]) => totalOf(p) > 0)

@@ -11,7 +11,7 @@ import { TabelJpegSuratKontrol } from './TabelJpegSuratKontrol';
 import { TombolDownloadDetail } from './TombolDownloadDetail';
 import { FilterSelect, FilterOption } from './ui/FilterSelect';
 import {
-  JENIS, STATUS, angka, dataBelumLengkap, gabungJenis, labelBulan, labelTotalCabang, namaBerkasJpeg, persen,
+  JENIS, STATUS, angka, dataBelumLengkap, daftarFaskes, gabungJenis, labelBulan, labelTotalCabang, namaBerkasJpeg, persen,
   barisTabel, ringkasStatus, saringStatus, statusJenis, tanggalSampai, totalOf, treemap, urutFaskes, urutPoli,
 } from '../lib/suratKontrol';
 import type { BarisFaskes, BarisPoli, BarisTren, DataBulan, DataJenis, Jumlah, Kunci, PilihanJenis, PilihanStatus } from '../lib/suratKontrol';
@@ -259,10 +259,11 @@ export function MonitoringSuratKontrolDashboard() {
   const dataBulan = r?.data ?? null;
   const d = dataBulan ? gabungJenis(dataBulan, jenis) : null;
   const terkunci = !!r?.terkunci;
-  const kodeRs = terkunci ? r?.rs?.kode || '' : rs;
-  const daftarRs = useMemo(() => (dataBulan ? gabungJenis(dataBulan, 'semua').faskes.map(f => ({ kode: f.kode, nama: f.nama }))
-    .sort((a, b) => a.nama.localeCompare(b.nama, 'id')) : []), [dataBulan]);
-  const namaRs = terkunci ? r?.rs?.nama || '' : daftarRs.find(f => f.kode === rs)?.nama || '';
+  const daftarRs = useMemo(() => daftarFaskes(dataBulan, jenis, status), [dataBulan, jenis, status]);
+  // Faskes terpilih yang tidak punya data di jenis/status ini dianggap Semua faskes.
+  const rsAktif = daftarRs.some(f => f.kode === rs) ? rs : '';
+  const kodeRs = terkunci ? r?.rs?.kode || '' : rsAktif;
+  const namaRs = terkunci ? r?.rs?.nama || '' : daftarRs.find(f => f.kode === rsAktif)?.nama || '';
   const daftar = statusJenis(jenis);
   const ringkasFilter = [labelBulan(bulanAktif), JENIS[jenis], namaRs || 'Semua faskes', status === 'semua' ? 'Semua status' : STATUS[status].label].join(' · ');
 
@@ -303,7 +304,7 @@ export function MonitoringSuratKontrolDashboard() {
   const filter = [
     { id: 'bulan', label: 'Bulan SEP', value: bulanAktif, onChange: (v: string) => { setBulan(v); setRs(''); }, disabled: !r?.bulan_tersedia.length,
       opsi: (r?.bulan_tersedia || []).slice().reverse().map(b => ({ value: b, label: labelBulan(b) })) },
-    { id: 'rs', label: 'Fasilitas kesehatan', value: terkunci ? kodeRs : rs, onChange: setRs, disabled: terkunci,
+    { id: 'rs', label: 'Fasilitas kesehatan', value: kodeRs, onChange: setRs, disabled: terkunci,
       opsi: terkunci ? [{ value: kodeRs, label: `🔒 ${namaRs}` }] : [{ value: '', label: 'Semua faskes' }, ...daftarRs.map(f => ({ value: f.kode, label: f.nama }))] },
     { id: 'status', label: 'Status', value: status, onChange: (v: string) => setStatus(v as PilihanStatus),
       opsi: [{ value: 'semua', label: 'Semua status' }, ...daftar.map(k => ({ value: k, label: STATUS[k].label }))] },

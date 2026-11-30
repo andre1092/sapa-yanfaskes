@@ -1769,6 +1769,14 @@ MONTH_INDO = {
     "September 2026": "September 2026"
 }
 
+def _bulan_cocok(r: dict, bulan: Optional[str]) -> bool:
+    """Opsi dropdown hanya dari bulan terpilih: faskes tanpa data di bulan itu tidak tampil (CEO 2026-11-30)."""
+    if not bulan or bulan.strip() in ("Semua", "Semua Bulan", "ALL", ""):
+        return True
+    b = bulan.strip().lower()
+    return r["bulan"].lower() == b or r["bulan_indo"].lower() == b
+
+
 # Helper: Logika Resmi Perhitungan Capaian Kepatuhan Jadwal Praktek Nakes
 # - Jadwal praktik 100% sesuai = 100
 # - Jadwal praktik > 60% - < 100% sesuai = 75
@@ -1991,7 +1999,7 @@ async def get_fkrtl_kepatuhan_nakes(
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
         # Rows eligible for Tipe Faskes dropdown (disaring berdasarkan kabupaten jika aktif)
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2336,7 +2344,7 @@ async def get_fkrtl_kepatuhan_pengaduan(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2678,7 +2686,7 @@ async def get_fkrtl_kepatuhan_umabl(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2989,7 +2997,7 @@ async def get_fkrtl_kepatuhan_display_tt(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))

@@ -248,7 +248,8 @@ def build_laras_data(sheets: dict, ref: dict, bulan: str = "", faskes: str = "",
             weighted = True
     options = {
         "bulan": [{"value": value, "label": f"{MONTHS[int(value[5:])]} {value[:4]}"} for value in periods],
-        "faskes": [{"value": code, "label": name} for code, name in sorted({row["_code"]: _text(row.get("nama_faskes")) or row["_code"] for row in all_rows}.items(), key=lambda item: item[1])],
+        "faskes": [{"value": code, "label": name} for code, name in sorted({row["_code"]: _text(row.get("nama_faskes")) or row["_code"] for row in all_rows
+                                                                       if row["_period"] == selected_period and row["_seconds"] is not None}.items(), key=lambda item: item[1])],
         "poli": sorted({row["_poli"] for row in normalized["per_poli"] if row["_poli"] and (not faskes or row["_code"] == faskes) and row["_period"] == selected_period}),
         "jenis_kunjungan": sorted({row["_visit_scope"] for row in all_rows if row["_visit_scope"]}),
     }

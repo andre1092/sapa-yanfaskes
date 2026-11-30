@@ -203,3 +203,10 @@ test('baris Total cabang menjumlahkan semua faskes dan memakai rumus skor yang s
   assert.equal(s.totalTabel(s.barisTabel(DATA.RI, {}, 'RI'), 'RI').capaian, null);
   assert.equal(s.totalTabel([], 'RJ').total, 0);
 });
+
+test('daftar faskes dropdown hanya faskes yang punya data di jenis dan status terpilih', () => {
+  assert.deepEqual(s.daftarFaskes(DATA, 'RJ', 'semua').map(f => f.kode), ['0101R001', '0202R002']);  // KLINIK KENANGA hanya RI
+  assert.deepEqual(s.daftarFaskes(DATA, 'RI', 'lt').map(f => f.kode), ['0101R001']);
+  assert.deepEqual(s.daftarFaskes(DATA, 'semua', 'semua').map(f => f.nama), ['KLINIK KENANGA', 'RSD MAWAR', 'RSUD MELATI']);
+  assert.deepEqual(s.daftarFaskes(null, 'RJ', 'semua'), []);
+});

@@ -265,8 +265,10 @@ def process_ringkasan_kepatuhan(
     if kabupaten and kabupaten != "Semua Kabupaten":
         filtered = [r for r in filtered if r["kabupaten"].lower() == kabupaten.lower()]
 
-    avail_faskes = sorted(list(set(r["nama_ppk"] for r in filtered if r["nama_ppk"])))
-    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in filtered if r["tipe_faskes"])))
+    # Opsi hanya dari bulan yang tampil: faskes tanpa data di bulan itu tidak muncul (CEO 2026-11-30).
+    opsi = [r for r in filtered if target_bulan == "Semua Bulan" or r["bulan"].lower() == target_bulan.lower()]
+    avail_faskes = sorted(list(set(r["nama_ppk"] for r in opsi if r["nama_ppk"])))
+    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in opsi if r["tipe_faskes"])))
 
     if nama_ppk and nama_ppk != "Semua Faskes":
         filtered = [r for r in filtered if r["nama_ppk"].lower() == nama_ppk.lower()]
@@ -348,6 +350,8 @@ def process_tmo_kepatuhan(
         k = r.get("Kode FKRTL", "").strip()
         if not k:
             continue
+        if r.get("Flagtarget", "").strip().upper() == "NON TMO":
+            continue  # tanpa kewajiban TMO: 100 otomatis dari BI, bukan data (CEO 2026-11-30)
         ref_item = ref.get(k, {})
         kab = ref_item.get("kabupaten", "Jember").strip()
         nama_rs = ref_item.get("nama_ppk", r.get("Nama FKRTL", "")).strip()
@@ -390,16 +394,17 @@ def process_tmo_kepatuhan(
     if kabupaten and kabupaten != "Semua Kabupaten":
         filtered = [r for r in filtered if r["kabupaten"].lower() == kabupaten.lower()]
 
-    avail_faskes = sorted(list(set(r["nama_ppk"] for r in filtered if r["nama_ppk"])))
-    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in filtered if r["tipe_faskes"])))
+    # Bulan aktif (bawaan: bulan terakhir). Opsi hanya dari bulan itu: faskes tanpa data tidak muncul (CEO 2026-11-30).
+    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
+    opsi = [r for r in filtered if not active_b or r["bulan"] == active_b]
+    avail_faskes = sorted(list(set(r["nama_ppk"] for r in opsi if r["nama_ppk"])))
+    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in opsi if r["tipe_faskes"])))
 
     if nama_ppk and nama_ppk != "Semua Faskes":
         filtered = [r for r in filtered if r["nama_ppk"].lower() == nama_ppk.lower()]
     if tipe_faskes and tipe_faskes != "Semua Tipe Faskes":
         filtered = [r for r in filtered if r["tipe_faskes"].lower() == tipe_faskes.lower()]
 
-    # Filter bulan aktif atau ambil bulan terakhir jika Semua
-    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
     display_rows = [r for r in filtered if r["bulan"] == active_b] if active_b else filtered
 
     total_f = len(display_rows)
@@ -540,15 +545,17 @@ def process_antrean_wtl_kepatuhan(
     if kabupaten and kabupaten != "Semua Kabupaten":
         filtered = [r for r in filtered if r["kabupaten"].lower() == kabupaten.lower()]
 
-    avail_faskes = sorted(list(set(r["nama_ppk"] for r in filtered if r["nama_ppk"])))
-    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in filtered if r["tipe_faskes"])))
+    # Bulan aktif (bawaan: bulan terakhir). Opsi hanya dari bulan itu: faskes tanpa data tidak muncul (CEO 2026-11-30).
+    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
+    opsi = [r for r in filtered if not active_b or r["bulan"] == active_b]
+    avail_faskes = sorted(list(set(r["nama_ppk"] for r in opsi if r["nama_ppk"])))
+    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in opsi if r["tipe_faskes"])))
 
     if nama_ppk and nama_ppk != "Semua Faskes":
         filtered = [r for r in filtered if r["nama_ppk"].lower() == nama_ppk.lower()]
     if tipe_faskes and tipe_faskes != "Semua Tipe Faskes":
         filtered = [r for r in filtered if r["tipe_faskes"].lower() == tipe_faskes.lower()]
 
-    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
     display_rows = [r for r in filtered if r["bulan"] == active_b] if active_b else filtered
 
     total_f = len(display_rows)
@@ -694,15 +701,17 @@ def process_surkon_kepatuhan(
     if kabupaten and kabupaten != "Semua Kabupaten":
         filtered = [r for r in filtered if r["kabupaten"].lower() == kabupaten.lower()]
 
-    avail_faskes = sorted(list(set(r["nama_ppk"] for r in filtered if r["nama_ppk"])))
-    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in filtered if r["tipe_faskes"])))
+    # Bulan aktif (bawaan: bulan terakhir). Opsi hanya dari bulan itu: faskes tanpa data tidak muncul (CEO 2026-11-30).
+    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
+    opsi = [r for r in filtered if not active_b or r["bulan"] == active_b]
+    avail_faskes = sorted(list(set(r["nama_ppk"] for r in opsi if r["nama_ppk"])))
+    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in opsi if r["tipe_faskes"])))
 
     if nama_ppk and nama_ppk != "Semua Faskes":
         filtered = [r for r in filtered if r["nama_ppk"].lower() == nama_ppk.lower()]
     if tipe_faskes and tipe_faskes != "Semua Tipe Faskes":
         filtered = [r for r in filtered if r["tipe_faskes"].lower() == tipe_faskes.lower()]
 
-    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
     display_rows = [r for r in filtered if r["bulan"] == active_b] if active_b else filtered
 
     total_f = len(display_rows)
@@ -844,15 +853,17 @@ def process_rme_kepatuhan(
     if kabupaten and kabupaten != "Semua Kabupaten":
         filtered = [r for r in filtered if r["kabupaten"].lower() == kabupaten.lower()]
 
-    avail_faskes = sorted(list(set(r["nama_ppk"] for r in filtered if r["nama_ppk"])))
-    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in filtered if r["tipe_faskes"])))
+    # Bulan aktif (bawaan: bulan terakhir). Opsi hanya dari bulan itu: faskes tanpa data tidak muncul (CEO 2026-11-30).
+    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
+    opsi = [r for r in filtered if not active_b or r["bulan"] == active_b]
+    avail_faskes = sorted(list(set(r["nama_ppk"] for r in opsi if r["nama_ppk"])))
+    avail_tipe = sorted(list(set(r["tipe_faskes"] for r in opsi if r["tipe_faskes"])))
 
     if nama_ppk and nama_ppk != "Semua Faskes":
         filtered = [r for r in filtered if r["nama_ppk"].lower() == nama_ppk.lower()]
     if tipe_faskes and tipe_faskes != "Semua Tipe Faskes":
         filtered = [r for r in filtered if r["tipe_faskes"].lower() == tipe_faskes.lower()]
 
-    active_b = bulan if (bulan and bulan != "Semua Bulan") else (all_bulan[-1] if all_bulan else None)
     display_rows = [r for r in filtered if r["bulan"] == active_b] if active_b else filtered
 
     total_f = len(display_rows)
