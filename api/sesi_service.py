@@ -569,7 +569,13 @@ async def _penjaga(loop, kolam: _KolamLoop) -> None:
     loop itu supaya tidak tertinggal terbuka di server."""
     try:
         await loop.create_future()
-    finally:
+    except GeneratorExit:
+        # Coroutine dibuang GC (loopnya ditutup tanpa membatalkan tugas). GC bisa jalan saat thread ini memegang
+        # _registri_kunci (kunci tidak reentrant), jadi tanpa kunci dan tanpa await: hentikan saja koneksi siaga.
+        kolam.ditutup = True
+        kolam.buang_semua()
+        raise
+    except BaseException:  # dibatalkan: loop sedang diakhiri asyncio.run
         kolam.ditutup = True
         with _registri_kunci:
             if _kolam_per_loop.get(loop) is kolam:
@@ -577,6 +583,7 @@ async def _penjaga(loop, kolam: _KolamLoop) -> None:
         siaga, kolam.siaga = kolam.siaga, []
         await asyncio.gather(*(_tutup_koneksi(conn, TENGGAT_TUTUP_DB) for conn, _, _ in siaga),
                              return_exceptions=True)
+        raise
 
 
 def _kolam_loop() -> _KolamLoop:

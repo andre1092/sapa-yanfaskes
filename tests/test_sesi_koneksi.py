@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import logging
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -867,6 +868,31 @@ def test_daftar_loop_yang_sudah_ditutup_tanpa_penjaga_dibersihkan(db):
     assert loop in ss._kolam_per_loop
     asyncio.run(_store().cek())
     assert loop not in ss._kolam_per_loop
+
+
+def test_penjaga_yatim_yang_dibuang_gc_tidak_mengunci_registri(db, monkeypatch):
+    """Penjaga loop yang ditutup tanpa membatalkan tugas tertinggal pending. GC bisa menutup coroutine-nya kapan
+    saja, termasuk saat thread ini memegang _registri_kunci (mis. di finally penjaga loop lain): penjaga tidak
+    boleh menunggu kunci itu (deadlock suite penuh), dan terminate() yang gagal tidak boleh menahannya."""
+    monkeypatch.setattr(ss, "_registri_kunci", threading.Lock())  # bila deadlock, hanya kunci tiruan ini tertahan
+    loop = asyncio.new_event_loop()
+    loop.run_until_complete(_store().cek())
+    loop.close()
+    kolam = ss._kolam_per_loop[loop]
+    conn = db["koneksi"][0]
+
+    def gagal_berhenti():
+        raise RuntimeError("terminate gagal")
+    conn.terminate = gagal_berhenti
+
+    def gc_di_dalam_kunci():
+        with ss._registri_kunci:
+            kolam.penjaga.get_coro().close()  # yang dilakukan GC pada coroutine yang masih menunggu
+    t = threading.Thread(target=gc_di_dalam_kunci, daemon=True)
+    t.start()
+    t.join(2)
+    assert not t.is_alive(), "penjaga menunggu _registri_kunci yang dipegang thread-nya sendiri"
+    assert kolam.ditutup and kolam.siaga == []
 
 
 def test_galat_saat_menghentikan_koneksi_tidak_menutupi_galat_asli(db):
