@@ -1055,6 +1055,16 @@ SHEET_GIDS = {
 }
 
 _SHEETS_CACHE: Dict[str, Tuple[float, Any]] = {}
+
+
+def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_month: Dict[str, str]) -> pl.DataFrame:
+    """Snapshot terakhir bulan terpilih (atau tiap bulan untuk "(All)"); bulan tanpa snapshot disaring per BulanTahun,
+    supaya snapshot lama yang kosong tidak ikut (CEO 2026-11-30, dipakai statistik dan ekspor)."""
+    if bulan and bulan != "(All)":
+        target_ts = latest_ts_by_month.get(bulan)
+        return df.filter(pl.col("RawTimestamp") == target_ts) if target_ts else df.filter(pl.col("BulanTahun") == bulan)
+    semua = list(latest_ts_by_month.values())
+    return df.filter(pl.col("RawTimestamp").is_in(semua)) if semua else df
 _CACHE_TTL = 300  # 5 minutes cache TTL for sub-2-second response time
 
 def invalidate_sheets_cache(spreadsheet_id: Optional[str] = None):
@@ -1370,17 +1380,7 @@ async def get_fkrtl_antrol_stats(
         if tahun and tahun != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Tahun") == tahun)
         # Filter by Bulan linked robustly
-        if bulan and bulan != "(All)":
-            target_ts = latest_ts_by_month.get(bulan)
-            if target_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp") == target_ts)
-            else:
-                filtered_antrol = filtered_antrol.filter(pl.col("BulanTahun") == bulan)
-                
-        else:
-            # If "(All)" is selected, use the latest snapshot timestamp of each month
-            if all_latest_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
+        filtered_antrol = _saring_bulan_antrol(filtered_antrol, bulan, latest_ts_by_month)
         # Filter by Kabupaten
         if kabupaten and kabupaten != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Kabupaten") == kabupaten)
@@ -1661,22 +1661,13 @@ async def export_fkrtl_data(
             raw_ts = row.get("RawTimestamp")
             if bt and raw_ts:
                 latest_ts_by_month[bt] = raw_ts
-        all_latest_ts = list(latest_ts_by_month.values())
 
         # 6. Apply standard filters (excluding Sumber, as export needs all)
         filtered_antrol = df_antrol
 
         if tahun and tahun != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Tahun") == tahun)
-        if bulan and bulan != "(All)":
-            # Apply month timestamp filter
-            target_ts = latest_ts_by_month.get(bulan)
-            if target_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp") == target_ts)
-        else:
-            # All months: filter to only latest ts for each month
-            if all_latest_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
+        filtered_antrol = _saring_bulan_antrol(filtered_antrol, bulan, latest_ts_by_month)
         if kabupaten and kabupaten != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Kabupaten") == kabupaten)
         if kelas_rs and kelas_rs != "(All)":

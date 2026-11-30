@@ -4,6 +4,7 @@ import importlib
 import sys
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "api"))
@@ -89,3 +90,30 @@ def test_laras_opsi_faskes_hanya_dari_periode_tampil():
     sheets = {"per_faskes": [_laras("0188S001", KLINIK, "2026-01"), _laras("0189R001", RS, "2026-11")]}
     assert [o["label"] for o in build_laras_data(sheets, {})["filter_options"]["faskes"]] == [RS]  # bawaan: periode terbaru
     assert [o["label"] for o in build_laras_data(sheets, {}, bulan="2026-01")["filter_options"]["faskes"]] == [KLINIK]
+
+
+def _rme(kode, nama, sep):
+    return {**_baris(kode, nama, "RS Kelas C", "January 2026"), "Capaian": "0", "Jlh Sep Ritl > 7 hari": "0",
+            "Jlh Sep Ritl < 7 hari": str(sep), "Jlh Sep Rjtl > 7 hari": "0", "Jlh Sep Rjtl < 7 hari": "0"}
+
+
+def test_rme_bunda_elsa_tanpa_sep_tidak_tampil_tetapi_rs_lain_bernilai_0_tetap_tampil(monkeypatch):
+    rows = [_rme("0188S001", KLINIK, 0), _rme("0188R010", "RS NU CONTOH", 0), _rme("0189R001", RS, 5)]
+    monkeypatch.setattr(kepatuhan_service, "fetch_sheet_csv", lambda sheet_id, lbl, gid=None: rows if lbl == "RME_DATA" else [])
+    kepatuhan_service.clear_kepatuhan_cache()
+    hasil = kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")
+    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0188R010", "0189R001"]  # CEO: hanya Bunda Elsa
+    rows[0] = _rme("0188S001", KLINIK, 3)  # punya SEP: tampil
+    kepatuhan_service.clear_kepatuhan_cache()
+    assert "0188S001" in {r["kode_ppk"] for r in kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")["table_data"]}
+
+
+def test_saring_bulan_antrol_bulan_tanpa_snapshot_tetap_disaring_per_bulan(monkeypatch):
+    api = load_api(monkeypatch)
+    df = pl.DataFrame({"BulanTahun": ["Januari 2026", "Januari 2026", "Februari 2026"],
+                       "RawTimestamp": ["1/5/2026", "1/31/2026", "2/28/2026"]})
+    latest = {"Januari 2026": "1/31/2026", "Februari 2026": "2/28/2026"}
+    ambil = lambda bulan, peta=latest: api._saring_bulan_antrol(df, bulan, peta)["RawTimestamp"].to_list()
+    assert ambil("Januari 2026") == ["1/31/2026"]  # snapshot terakhir saja
+    assert ambil("(All)") == ["1/31/2026", "2/28/2026"]
+    assert ambil("Februari 2026", {"Januari 2026": "1/31/2026"}) == ["2/28/2026"]  # dulu: semua snapshot ikut
