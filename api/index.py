@@ -57,9 +57,10 @@ except ImportError:
     import sesi_service
     import turnstile
 try:
-    from . import drive_ssbi, kepatuhan_service, ssbi_jadwal_service, surat_kontrol_detail_service, surat_kontrol_service
+    from . import drive_ssbi, kabupaten_ppk, kepatuhan_service, ssbi_jadwal_service, surat_kontrol_detail_service, surat_kontrol_service
 except ImportError:
     import drive_ssbi
+    import kabupaten_ppk
     import kepatuhan_service
     import ssbi_jadwal_service
     import surat_kontrol_detail_service
@@ -1055,6 +1056,15 @@ SHEET_GIDS = {
 }
 
 _SHEETS_CACHE: Dict[str, Tuple[float, Any]] = {}
+
+
+def _isi_kabupaten_awalan(df: pl.DataFrame, sisa: Optional[str]) -> pl.DataFrame:
+    """Kabupaten kosong (kode tidak ada di DB_FASKES) diisi dari awalan kode PPK; sisanya `sisa`."""
+    kab = pl.col("Kabupaten").cast(pl.Utf8)
+    awalan = (pl.col("Kdppk").cast(pl.Utf8).str.strip_chars().str.slice(0, 4)
+              .replace_strict(kabupaten_ppk.KABUPATEN_AWALAN, default=None, return_dtype=pl.Utf8))
+    terisi = pl.when(kab.is_null() | (kab.str.strip_chars() == "")).then(awalan).otherwise(kab)
+    return df.with_columns(terisi.fill_null(pl.lit(sisa, dtype=pl.Utf8)).alias("Kabupaten"))
 _CACHE_TTL = 300  # 5 minutes cache TTL for sub-2-second response time
 
 def invalidate_sheets_cache(spreadsheet_id: Optional[str] = None):
@@ -1325,6 +1335,7 @@ async def get_fkrtl_antrol_stats(
             for c in df_antrol.columns:
                 if c.endswith("_fk"):
                     df_antrol = df_antrol.drop(c)
+            df_antrol = _isi_kabupaten_awalan(df_antrol, None)
         else:
             if "Kabupaten" not in df_antrol.columns:
                 df_antrol = df_antrol.with_columns(pl.lit("KAB. JEMBER").alias("Kabupaten"))
@@ -1605,9 +1616,8 @@ async def export_fkrtl_data(
             df_antrol = df_antrol.rename({faskes_col: "Faskes"})
 
         if "Kdppk" in df_antrol.columns:
-            df_antrol = df_antrol.join(df_faskes_clean, on="Kdppk", how="left")
+            df_antrol = _isi_kabupaten_awalan(df_antrol.join(df_faskes_clean, on="Kdppk", how="left"), "Semua Kabupaten")
             df_antrol = df_antrol.with_columns(
-                pl.col("Kabupaten").fill_null(pl.lit("Semua Kabupaten")),
                 pl.col("Kelas_RS").fill_null(pl.lit("Semua Kelas")),
                 pl.col("Nama_RS").fill_null(pl.col("Faskes") if "Faskes" in df_antrol.columns else pl.lit("(All)"))
             )
@@ -1947,7 +1957,7 @@ async def get_fkrtl_kepatuhan_nakes(
             b = r.get("bulan", "").strip().replace("\xa0", " ")
             nama = r.get("nama_ppk", "").strip()
             tipe = r.get("Tipe Faskes", "").strip()
-            kab = ref.get("kabupaten", "").strip() or "Lainnya"
+            kab = ref.get("kabupaten", "").strip() or kabupaten_ppk.kabupaten_dari_kode(k) or "Lainnya"
 
             all_joined.append({
                 "kode_ppk": k,
@@ -2295,7 +2305,7 @@ async def get_fkrtl_kepatuhan_pengaduan(
             b = r.get("bulan", "").strip().replace("\xa0", " ")
             nama = r.get("Nama FKRTL", "").strip()
             tipe = r.get("Tipe Faskes", "").strip() or ref.get("kelas_ppk", "-").strip()
-            kab = ref.get("kabupaten", "").strip() or "Lainnya"
+            kab = ref.get("kabupaten", "").strip() or kabupaten_ppk.kabupaten_dari_kode(k) or "Lainnya"
 
             all_joined.append({
                 "kode_ppk": k,
@@ -2638,7 +2648,7 @@ async def get_fkrtl_kepatuhan_umabl(
             b = r.get("bulan", "").strip().replace("\xa0", " ")
             nama = r.get("Nama FKRTL", "").strip()
             tipe = r.get("Tipe Faskes", "").strip() or ref.get("kelas_ppk", "-").strip()
-            kab = ref.get("kabupaten", "").strip() or "Lainnya"
+            kab = ref.get("kabupaten", "").strip() or kabupaten_ppk.kabupaten_dari_kode(k) or "Lainnya"
 
             all_joined.append({
                 "kode_ppk": k,
@@ -2952,7 +2962,7 @@ async def get_fkrtl_kepatuhan_display_tt(
             b = r.get("bulan", "").strip().replace("\xa0", " ")
             nama = r.get("Nama FKTP", "").strip()
             tipe = r.get("Nmtypeppk", "").strip() or ref.get("kelas_ppk", "-").strip()
-            kab = ref.get("kabupaten", "").strip() or "Lainnya"
+            kab = ref.get("kabupaten", "").strip() or kabupaten_ppk.kabupaten_dari_kode(k) or "Lainnya"
 
             all_joined.append({
                 "kode_ppk": k,
@@ -4043,10 +4053,6 @@ def surat_kontrol_status(user=Depends(require_admin)):
     return JSONResponse(headers=_NO_STORE, content={"bulan": [_sk_ringkas_bulan(b, v) for b, v in isi["bulan"].items()]})
 
 
-# Cadangan bila kode PPK tidak ada di REF_FASKES (mis. 0188S002, 0191R006): awalan kode PPK per kabupaten di
-# KC Jember, dicocokkan Cinta dengan REF_FASKES untuk semua faskes Nov 2026.
-_SK_KAB_PREFIX = {"0188": "LUMAJANG", "1330": "LUMAJANG", "0189": "JEMBER", "1329": "JEMBER",
-                  "0191": "BONDOWOSO", "1332": "BONDOWOSO"}
 
 
 def _sk_kabupaten(data: Optional[dict]) -> Dict[str, str]:
@@ -4065,7 +4071,7 @@ def _sk_kabupaten_kode(kode: set) -> Dict[str, str]:
         ref = {}
     hasil = {}
     for k in sorted(kode):
-        kab = str((ref.get(k) or {}).get("kabupaten") or "").strip() or _SK_KAB_PREFIX.get(k[:4], "")
+        kab = str((ref.get(k) or {}).get("kabupaten") or "").strip() or kabupaten_ppk.kabupaten_dari_kode(k)
         if kab:
             hasil[k] = kab[:60]
     return hasil
