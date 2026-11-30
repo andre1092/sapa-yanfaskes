@@ -1118,6 +1118,16 @@ def fetch_live_google_sheets(spreadsheet_id: str, force_refresh: bool = False) -
         
     return {}
 
+def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_month: Dict[str, str]) -> pl.DataFrame:
+    """Snapshot terakhir bulan terpilih (atau tiap bulan untuk "(All)"); bulan tanpa snapshot disaring per BulanTahun,
+    supaya snapshot lama yang kosong tidak ikut (CEO 2026-11-30, dipakai statistik dan ekspor)."""
+    if bulan and bulan != "(All)":
+        target_ts = latest_ts_by_month.get(bulan)
+        return df.filter(pl.col("RawTimestamp") == target_ts) if target_ts else df.filter(pl.col("BulanTahun") == bulan)
+    semua = list(latest_ts_by_month.values())
+    return df.filter(pl.col("RawTimestamp").is_in(semua)) if semua else df
+
+
 def fetch_multiple_sheets(spreadsheet_id: str, range_names: List[str], force_refresh: bool = False) -> Dict[str, pl.DataFrame]:
     if force_refresh:
         invalidate_sheets_cache(spreadsheet_id)
@@ -1381,17 +1391,7 @@ async def get_fkrtl_antrol_stats(
         if tahun and tahun != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Tahun") == tahun)
         # Filter by Bulan linked robustly
-        if bulan and bulan != "(All)":
-            target_ts = latest_ts_by_month.get(bulan)
-            if target_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp") == target_ts)
-            else:
-                filtered_antrol = filtered_antrol.filter(pl.col("BulanTahun") == bulan)
-                
-        else:
-            # If "(All)" is selected, use the latest snapshot timestamp of each month
-            if all_latest_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
+        filtered_antrol = _saring_bulan_antrol(filtered_antrol, bulan, latest_ts_by_month)
         # Filter by Kabupaten
         if kabupaten and kabupaten != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Kabupaten") == kabupaten)
@@ -1671,22 +1671,13 @@ async def export_fkrtl_data(
             raw_ts = row.get("RawTimestamp")
             if bt and raw_ts:
                 latest_ts_by_month[bt] = raw_ts
-        all_latest_ts = list(latest_ts_by_month.values())
 
         # 6. Apply standard filters (excluding Sumber, as export needs all)
         filtered_antrol = df_antrol
 
         if tahun and tahun != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Tahun") == tahun)
-        if bulan and bulan != "(All)":
-            # Apply month timestamp filter
-            target_ts = latest_ts_by_month.get(bulan)
-            if target_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp") == target_ts)
-        else:
-            # All months: filter to only latest ts for each month
-            if all_latest_ts:
-                filtered_antrol = filtered_antrol.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
+        filtered_antrol = _saring_bulan_antrol(filtered_antrol, bulan, latest_ts_by_month)
         if kabupaten and kabupaten != "(All)":
             filtered_antrol = filtered_antrol.filter(pl.col("Kabupaten") == kabupaten)
         if kelas_rs and kelas_rs != "(All)":
@@ -1764,6 +1755,14 @@ REF_FASKES_SPREADSHEET_ID = "17562YXR6wJq8Az6ibi40_fwsmzdnzaqCorytQTnnWxs"
 # Satu sumber urutan dan label bulan (Okt-Des pernah hilang di salinan lama sehingga urutan dan label salah).
 MONTH_ORDER = kepatuhan_service.MONTH_ORDER
 MONTH_INDO = kepatuhan_service.MONTH_INDO
+
+def _bulan_cocok(r: dict, bulan: Optional[str]) -> bool:
+    """Opsi dropdown hanya dari bulan terpilih: faskes tanpa data di bulan itu tidak tampil (CEO 2026-11-30)."""
+    if not bulan or bulan.strip() in ("Semua", "Semua Bulan", "ALL", ""):
+        return True
+    b = bulan.strip().lower()
+    return r["bulan"].lower() == b or r["bulan_indo"].lower() == b
+
 
 # Helper: Logika Resmi Perhitungan Capaian Kepatuhan Jadwal Praktek Nakes
 # - Jadwal praktik 100% sesuai = 100
@@ -1987,7 +1986,7 @@ async def get_fkrtl_kepatuhan_nakes(
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
         # Rows eligible for Tipe Faskes dropdown (disaring berdasarkan kabupaten jika aktif)
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2332,7 +2331,7 @@ async def get_fkrtl_kepatuhan_pengaduan(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2674,7 +2673,7 @@ async def get_fkrtl_kepatuhan_umabl(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))
@@ -2985,7 +2984,7 @@ async def get_fkrtl_kepatuhan_display_tt(
         kab_active = bool(kabupaten and kabupaten.strip() not in ("Semua", "Semua Kabupaten", "ALL", ""))
         tipe_active = bool(tipe_faskes and tipe_faskes.strip() not in ("Semua", "Semua Tipe Faskes", "ALL", ""))
 
-        tipe_pool = all_joined
+        tipe_pool = [r for r in all_joined if _bulan_cocok(r, bulan)]
         if kab_active:
             tipe_pool = [r for r in tipe_pool if r["kabupaten"].lower() == kabupaten.strip().lower()]
         raw_tipes = sorted(list(set(r["tipe_faskes"] for r in tipe_pool if r["tipe_faskes"])))

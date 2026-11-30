@@ -268,19 +268,24 @@ def test_baris_tambahan_tidak_mengubah_total_dan_target_sheet_nol_tetap_dari_she
     assert sum(b["target"] or 0 for b in nov) == 278 + 357
 
 
-def test_kode_dikecualikan_dibuang_dari_db_dan_sheet():
+def test_kode_dikecualikan_tanpa_baris_pengisi_tetapi_tampil_bila_ada_data():
+    # CEO 2026-11-30: kode dikecualikan tampil bila ada data; tanpa data tidak diberi baris pengisi.
     data = ks.susun(ks.baca_csv(KESSAN_CSV), ks.baca_csv(DB_CSV), dikecualikan={"0909R009", "0303R003"})
-    kode = {b["kode_ppk"] for b in data["baris"]}
-    assert "0909R009" not in kode and "0303R003" not in kode
-    assert data["kabupaten"] == ["Jember", "Lumajang"]  # Bondowoso hanya milik baris yang dikecualikan
-    assert len(data["baris"]) == 6 + 1  # 6 baris sheet + Melati Januari
+    kode = {(b["kode_ppk"], b["bulan"]) for b in data["baris"]}
+    assert not any(k == "0909R009" for k, _ in kode)  # hanya di db_fkrtl, tanpa data
+    assert ("0303R003", "2026-11") in kode and ("0303R003", "2026-10") not in kode  # 120 kunjungan di November
+    assert data["kabupaten"] == ["Jember", "Lumajang", "Bondowoso"]
+    assert len(data["baris"]) == 7 + 1  # 7 baris sheet + Melati Januari
 
 
-def test_kode_dikecualikan_tidak_dihitung_baris_rusak(caplog):
-    teks = KESSAN_CSV.replace("0101R001,", "0188S001,")  # 3 baris sah tetapi dikecualikan
+def test_kode_dikecualikan_tanpa_kunjungan_dan_target_dibuang_bukan_baris_rusak(caplog):
+    teks = KESSAN_CSV + ("0188S001,KLINIK CONTOH,0,,,100,November 2026,Lumajang,\n"
+                         "0188S001,KLINIK CONTOH,,0,,100,October 2026,Lumajang,\n"
+                         "0188S001,KLINIK CONTOH,0,30,0.00%,0,January 2026,Lumajang,\n")
     with caplog.at_level(logging.WARNING, logger="sapa-api"):
         data = ks.susun(ks.baca_csv(teks), [], dikecualikan={"0188S001"})
-    assert "0188S001" not in {b["kode_ppk"] for b in data["baris"]} and "dibuang" not in caplog.text
+    assert [b["bulan"] for b in data["baris"] if b["kode_ppk"] == "0188S001"] == ["2026-01"]  # target 30: ada data
+    assert "dibuang" not in caplog.text
 
 
 @pytest.mark.parametrize("teks,hasil", [
@@ -298,8 +303,9 @@ def test_kode_dikecualikan_dari_env(monkeypatch, teks, hasil):
 
 def test_kode_dikecualikan_berupa_string_tunggal_tidak_diiterasi_per_karakter():
     data = ks.susun(ks.baca_csv(KESSAN_CSV), ks.baca_csv(DB_CSV), " 0909r009 , 0303R003")
-    kode = {b["kode_ppk"] for b in data["baris"]}
-    assert "0909R009" not in kode and "0303R003" not in kode
+    kode = {(b["kode_ppk"], b["bulan"]) for b in data["baris"]}
+    assert not any(k == "0909R009" for k, _ in kode)  # dikecualikan, tanpa data: tanpa baris pengisi
+    assert [b for k, b in kode if k == "0303R003"] == ["2026-11"]  # dikecualikan, ada data: hanya bulan datanya
 
 
 def test_baris_db_fkrtl_berkode_tidak_sah_tidak_menjadi_faskes(caplog):

@@ -255,8 +255,8 @@ def susun(kessan_rows: List[Dict[str, str]], db_rows: List[Dict[str, str]],
         if all(_kosong(r.get(k)) for k in ("kode_ppk", "jumlah_kessan", "bulan")):
             continue  # baris kosong di ujung sheet
         kode = kode_ppk(r.get("kode_ppk"))
-        if kode in dikecualikan:
-            continue  # bukan baris rusak, jadi tidak ikut dihitung
+        if kode in dikecualikan and not (bilangan_bulat(r.get("jumlah_kessan")) or bilangan_bulat(r.get("target"))):
+            continue  # CEO 2026-11-30: kode dikecualikan tampil hanya bila ada data (kunjungan atau target > 0)
         dibaca += 1
         bulan = kunci_bulan(r.get("bulan"))
         jumlah = bilangan_bulat(r.get("jumlah_kessan"))
