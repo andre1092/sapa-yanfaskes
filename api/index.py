@@ -1055,16 +1055,6 @@ SHEET_GIDS = {
 }
 
 _SHEETS_CACHE: Dict[str, Tuple[float, Any]] = {}
-
-
-def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_month: Dict[str, str]) -> pl.DataFrame:
-    """Snapshot terakhir bulan terpilih (atau tiap bulan untuk "(All)"); bulan tanpa snapshot disaring per BulanTahun,
-    supaya snapshot lama yang kosong tidak ikut (CEO 2026-11-30, dipakai statistik dan ekspor)."""
-    if bulan and bulan != "(All)":
-        target_ts = latest_ts_by_month.get(bulan)
-        return df.filter(pl.col("RawTimestamp") == target_ts) if target_ts else df.filter(pl.col("BulanTahun") == bulan)
-    semua = list(latest_ts_by_month.values())
-    return df.filter(pl.col("RawTimestamp").is_in(semua)) if semua else df
 _CACHE_TTL = 300  # 5 minutes cache TTL for sub-2-second response time
 
 def invalidate_sheets_cache(spreadsheet_id: Optional[str] = None):
@@ -1117,6 +1107,16 @@ def fetch_live_google_sheets(spreadsheet_id: str, force_refresh: bool = False) -
         logger.error(f"Error in parallel live fetch of Google Sheets: {e}")
         
     return {}
+
+def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_month: Dict[str, str]) -> pl.DataFrame:
+    """Snapshot terakhir bulan terpilih (atau tiap bulan untuk "(All)"); bulan tanpa snapshot disaring per BulanTahun,
+    supaya snapshot lama yang kosong tidak ikut (CEO 2026-11-30, dipakai statistik dan ekspor)."""
+    if bulan and bulan != "(All)":
+        target_ts = latest_ts_by_month.get(bulan)
+        return df.filter(pl.col("RawTimestamp") == target_ts) if target_ts else df.filter(pl.col("BulanTahun") == bulan)
+    semua = list(latest_ts_by_month.values())
+    return df.filter(pl.col("RawTimestamp").is_in(semua)) if semua else df
+
 
 def fetch_multiple_sheets(spreadsheet_id: str, range_names: List[str], force_refresh: bool = False) -> Dict[str, pl.DataFrame]:
     if force_refresh:
