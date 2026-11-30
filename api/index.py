@@ -1751,23 +1751,9 @@ KESSAN_SPREADSHEET_ID = "148m1t4Z-jaagUFRuJ-ClCUdVvHQyLdSVjQ3fsxoRzj8"
 DISPLAY_TT_SPREADSHEET_ID = "10JV-1frRvBbUg3bgakoUiDnu-FaUT72-oE8i2THTSOk"
 REF_FASKES_SPREADSHEET_ID = "17562YXR6wJq8Az6ibi40_fwsmzdnzaqCorytQTnnWxs"
 
-MONTH_ORDER = [
-    "January 2026", "February 2026", "March 2026",
-    "April 2026", "May 2026", "June 2026",
-    "July 2026", "August 2026", "September 2026"
-]
-
-MONTH_INDO = {
-    "January 2026": "Januari 2026",
-    "February 2026": "Februari 2026",
-    "March 2026": "Maret 2026",
-    "April 2026": "April 2026",
-    "May 2026": "Mei 2026",
-    "June 2026": "Juni 2026",
-    "July 2026": "Juli 2026",
-    "August 2026": "Agustus 2026",
-    "September 2026": "September 2026"
-}
+# Satu sumber urutan dan label bulan (Okt-Des pernah hilang di salinan lama sehingga urutan dan label salah).
+MONTH_ORDER = kepatuhan_service.MONTH_ORDER
+MONTH_INDO = kepatuhan_service.MONTH_INDO
 
 # Helper: Logika Resmi Perhitungan Capaian Kepatuhan Jadwal Praktek Nakes
 # - Jadwal praktik 100% sesuai = 100
