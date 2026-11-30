@@ -24,6 +24,7 @@ REF_FASKES_SPREADSHEET_ID = "17562YXR6wJq8Az6ibi40_fwsmzdnzaqCorytQTnnWxs"
 AMBANG_PATUH_NILAI_AKHIR = 70.0
 
 # RME: faskes yang disembunyikan bila semua SEP-nya 0 (CEO 2026-11-30: hanya Bunda Elsa; RS lain bernilai 0 tetap tampil).
+# shortcut: daftar ditulis di kode untuk satu kode; pindahkan ke env seperti pengecualian Kessan bila kodenya bertambah.
 KODE_SEMBUNYI_RME_TANPA_SEP = {"0188S001"}
 
 MONTH_ORDER = [
@@ -353,8 +354,6 @@ def process_tmo_kepatuhan(
         k = r.get("Kode FKRTL", "").strip()
         if not k:
             continue
-        if r.get("Flagtarget", "").strip().upper() == "NON TMO":
-            continue  # tanpa kewajiban TMO: 100 otomatis dari BI, bukan data (CEO 2026-11-30)
         ref_item = ref.get(k, {})
         kab = ref_item.get("kabupaten", "Jember").strip()
         nama_rs = ref_item.get("nama_ppk", r.get("Nama FKRTL", "")).strip()

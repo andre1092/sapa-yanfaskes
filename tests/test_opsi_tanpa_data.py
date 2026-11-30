@@ -68,15 +68,16 @@ def test_tab_00_05_08_opsi_faskes_hanya_dari_bulan_tampil(monkeypatch, fungsi, l
     assert "Klinik Utama" not in opsi["tipe_faskes"]
 
 
-def test_tmo_baris_non_tmo_tidak_tampil_dan_tidak_ikut_rata_rata(monkeypatch):
+def test_tmo_baris_non_tmo_tetap_dihitung_seperti_bi(monkeypatch):
+    # CEO 2026-11-30: "Ikuti BI, tetap dihitung" (BI menampilkan faskes NON TMO dengan nilai 100).
     rows = [{**_baris("0188S001", KLINIK, "Klinik Utama", "January 2026"), "Flagtarget": "NON TMO", "Capaian Nilai": "100"},
             {**_baris("0189R001", RS, "RS Kelas C", "January 2026"), "Flagtarget": "TMO", "Capaian Nilai": "0"}]
     monkeypatch.setattr(kepatuhan_service, "fetch_sheet_csv", lambda sheet_id, lbl, gid=None: rows if lbl == "TMO_DATA" else [])
     kepatuhan_service.clear_kepatuhan_cache()
     hasil = kepatuhan_service.process_tmo_kepatuhan(bulan="January 2026")
-    assert [r["kode_ppk"] for r in hasil["table_data"]] == ["0189R001"]
-    assert hasil["monthly_chart"][0]["avg_capaian"] == 0.0
-    assert KLINIK not in hasil["filter_options"]["nama_ppk"]
+    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0188S001", "0189R001"]
+    assert hasil["monthly_chart"][0]["avg_capaian"] == 50.0
+    assert KLINIK in hasil["filter_options"]["nama_ppk"]
 
 
 def _laras(kode, nama, periode):
