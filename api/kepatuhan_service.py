@@ -9,6 +9,10 @@ try:
     from .sheets_source import read_sheet_csv
 except ImportError:
     from sheets_source import read_sheet_csv
+try:
+    from .kabupaten_ppk import kabupaten_dari_kode
+except ImportError:
+    from kabupaten_ppk import kabupaten_dari_kode
 
 logger = logging.getLogger("sapa-api")
 
@@ -164,7 +168,7 @@ def process_ringkasan_kepatuhan(
         if not k:
             continue
         ref_item = ref.get(k, {})
-        kab = ref_item.get("kabupaten", "Jember").strip()
+        kab = ref_item.get("kabupaten", "").strip() or kabupaten_dari_kode(k) or "Lainnya"
         nama_rs = ref_item.get("nama_ppk", r.get("nama ppk", "")).strip()
         tipe = r.get("tipe ppk", ref_item.get("kelas_ppk", "RS")).strip()
         m = normalize_month(r.get("bulan", "September 2026"))
@@ -349,7 +353,7 @@ def process_tmo_kepatuhan(
         if not k:
             continue
         ref_item = ref.get(k, {})
-        kab = ref_item.get("kabupaten", "Jember").strip()
+        kab = ref_item.get("kabupaten", "").strip() or kabupaten_dari_kode(k) or "Lainnya"
         nama_rs = ref_item.get("nama_ppk", r.get("Nama FKRTL", "")).strip()
         tipe = r.get("Nmtypeppk", ref_item.get("kelas_ppk", "RS")).strip()
         m = normalize_month(r.get("bulan", ""))
@@ -483,7 +487,7 @@ def process_antrean_wtl_kepatuhan(
         if not k:
             continue
         ref_item = ref.get(k, {})
-        kab = ref_item.get("kabupaten", "Jember").strip()
+        kab = ref_item.get("kabupaten", "").strip() or kabupaten_dari_kode(k) or "Lainnya"
         nama_rs = ref_item.get("nama_ppk", r.get("Nama FKTP", r.get("Nama FKRTL", ""))).strip()
         # Nama seperti di BI: kolom nama di spreadsheet adalah salinan tabel BI.
         nama_bi = r.get("Nama FKTP", r.get("Nama FKRTL", "")).strip() or nama_rs
@@ -640,7 +644,7 @@ def process_surkon_kepatuhan(
         if not k:
             continue
         ref_item = ref.get(k, {})
-        kab = ref_item.get("kabupaten", "Jember").strip()
+        kab = ref_item.get("kabupaten", "").strip() or kabupaten_dari_kode(k) or "Lainnya"
         nama_rs = ref_item.get("nama_ppk", r.get("Nama FKRTL", "")).strip()
         tipe = r.get("Tipe Faskes", ref_item.get("kelas_ppk", "RS")).strip()
         m = normalize_month(r.get("bulan", ""))
@@ -792,7 +796,7 @@ def process_rme_kepatuhan(
         if not k:
             continue
         ref_item = ref.get(k, {})
-        kab = ref_item.get("kabupaten", "Jember").strip()
+        kab = ref_item.get("kabupaten", "").strip() or kabupaten_dari_kode(k) or "Lainnya"
         nama_rs = ref_item.get("nama_ppk", r.get("nama FKRTL", "")).strip()
         tipe = r.get("TIpe Faskes", ref_item.get("kelas_ppk", "RS")).strip()
         m = normalize_month(r.get("bulan", ""))

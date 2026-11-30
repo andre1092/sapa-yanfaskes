@@ -18,6 +18,10 @@ try:
     from .sheets_source import read_sheet_csv
 except ImportError:
     from sheets_source import read_sheet_csv
+try:
+    from .kabupaten_ppk import kabupaten_dari_kode
+except ImportError:
+    from kabupaten_ppk import kabupaten_dari_kode
 
 SPREADSHEET_ID = "1rKEVk54FM7pDf2FpNA35ycTvvMsG542npXsU_xjaaoE"
 SOURCE_URL = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"
@@ -209,7 +213,7 @@ def build_laras_data(sheets: dict, ref: dict, bulan: str = "", faskes: str = "",
             per_rs_poli[(row["_code"], row["_poli"] or "Poli belum teridentifikasi")].append(row)
     rincian_poli = sorted(
         ({"faskes": _text(rows[0].get("nama_faskes")) or code,
-          "kabupaten": _text(ref.get(code, {}).get("kabupaten")) or "Kabupaten/kota belum terpetakan",
+          "kabupaten": _text(ref.get(code, {}).get("kabupaten")) or kabupaten_dari_kode(code) or "Kabupaten/kota belum terpetakan",
           "poli": nama_poli,
           "avg_seconds": round(sum(row["_seconds"] for row in rows) / len(rows), 3)}
          for (code, nama_poli), rows in per_rs_poli.items()),
@@ -233,7 +237,7 @@ def build_laras_data(sheets: dict, ref: dict, bulan: str = "", faskes: str = "",
         basis = "Angka BI semua fasilitas, dibobot jumlah kunjungan."
     charts = {
         "per_bulan": _chart(monthly, lambda row: row["_period"], chronological=True, empty=unavailable),
-        "per_kabupaten": _chart(facilities, lambda row: _text(ref.get(row["_code"], {}).get("kabupaten")) or "Kabupaten/kota belum terpetakan", empty=unavailable),
+        "per_kabupaten": _chart(facilities, lambda row: _text(ref.get(row["_code"], {}).get("kabupaten")) or kabupaten_dari_kode(row["_code"]) or "Kabupaten/kota belum terpetakan", empty=unavailable),
         "per_hari": _chart(daily, lambda row: _text(row.get("tanggal")), chronological=True, empty=unavailable),
         "per_faskes": _chart(facilities, lambda row: _text(row.get("nama_faskes")) or row["_code"], empty=unavailable),
         "per_poli": _chart(poli_rows, lambda row: row["_poli"] or "Poli belum teridentifikasi", empty=unavailable),

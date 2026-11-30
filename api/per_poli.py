@@ -4,6 +4,11 @@ from datetime import datetime
 import math
 import re
 
+try:
+    from .kabupaten_ppk import kabupaten_dari_kode
+except ImportError:
+    from kabupaten_ppk import kabupaten_dari_kode
+
 _MONTHS = {
     "januari": 1, "jan": 1, "februari": 2, "feb": 2, "maret": 3, "mar": 3,
     "april": 4, "apr": 4, "mei": 5, "juni": 6, "jun": 6, "juli": 7, "jul": 7,
@@ -130,9 +135,10 @@ def build_poli_data(df_poli, df_faskes, tahun=None, bulan=None, kabupaten=None, 
             if not _month_matches(period, bulan):
                 continue
             meta = metadata.get(code, {})
+            kab = meta.get("Kabupaten") or kabupaten_dari_kode(code)
             name = meta.get("Nama_RS") or row["Nmppk"]
             if any(selected and selected != "(All)" and actual != selected for selected, actual in (
-                (kabupaten, meta.get("Kabupaten", "")), (kelas_rs, meta.get("Kelas_RS", "")), (nama_rs, name),
+                (kabupaten, kab), (kelas_rs, meta.get("Kelas_RS", "")), (nama_rs, name),
             )):
                 continue
             sources.add(row["_source"])
@@ -146,7 +152,7 @@ def build_poli_data(df_poli, df_faskes, tahun=None, bulan=None, kabupaten=None, 
             denominator = sep_antrol if selected_source == "Mobile JKN" else sep_rjtl
             result["data"].append({
                 "Periode": row["Periode"], "Kdppk": code, "Nama_RS": name,
-                "Kabupaten": meta.get("Kabupaten", ""), "Kelas_RS": meta.get("Kelas_RS", ""),
+                "Kabupaten": kab, "Kelas_RS": meta.get("Kelas_RS", ""),
                 "Kode_Poli": row["Kode Poli"], "Nama_Poli": row["Nama Poli"], "Sumber": selected_source,
                 "jumlah_antrean": numerator, "sep_antrol": sep_antrol, "sep_rjtl": sep_rjtl,
                 "capaian_pct": round(numerator / denominator * 100, 2) if denominator else 0.0,
