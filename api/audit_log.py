@@ -172,13 +172,21 @@ async def _penjaga(loop, wadah: _WadahLoop) -> None:
     loop itu supaya tidak tertinggal terbuka di server."""
     try:
         await loop.create_future()
-    finally:
+    except GeneratorExit:
+        # Coroutine dibuang GC (loopnya ditutup tanpa membatalkan tugas). GC bisa jalan saat thread ini memegang
+        # _registri_kunci (kunci tidak reentrant), jadi tanpa kunci dan tanpa await: coba terminate() koneksi siaga.
+        # Di loop yang sudah ditutup terminate() bisa galat (hanya dicatat); soketnya lalu dilepas GC.
+        wadah.ditutup = True
+        wadah.buang_semua()
+        raise
+    except BaseException:  # dibatalkan: loop sedang diakhiri asyncio.run
         wadah.ditutup = True
         with _registri_kunci:
             if _wadah_per_loop.get(loop) is wadah:
                 del _wadah_per_loop[loop]
         siaga, wadah.siaga = wadah.siaga, []
         await asyncio.gather(*(_tutup(conn) for conn, _, _ in siaga), return_exceptions=True)
+        raise
 
 
 def _wadah_loop() -> _WadahLoop:
