@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { angkaId, persenId, skalaTren, type SlotBulan } from '../../lib/antrolBi';
+import { angkaId, cocokBulanTahun, persenId, skalaTren, type SlotBulan } from '../../lib/antrolBi';
 import { IsiTip } from './Tooltip';
 import type { Tooltip } from './useTooltip';
 
 export interface ItemTren { avg_capaian: number; antrean: number; sep_rjtl: number; sep_antrol: number }
 
-const H = 300, M = { l: 8, r: 8, t: 28, b: 26 };
+const H = 280, M = { l: 8, r: 8, t: 28, b: 26 };
 
 /** Lebar elemen dalam px (ResizeObserver). */
 function useLebar(el: HTMLElement | null) {
@@ -30,14 +30,15 @@ const barisTren = (periode: string, it: ItemTren, target: number): Array<[string
 interface Props {
   slot: SlotBulan<ItemTren>[];
   target: number;
-  bulanPilih: number | null;
+  bulanFilter: string;
   tahun: string;
   sumber: string;
   tt: Tooltip;
 }
 
 /** Batang tegak 12 bulan (Jan–Des) dengan segmen target per bulan. Satu tab stop; panah/Home/End membaca tiap bulan. */
-export function TrenPerBulan({ slot, target, bulanPilih, tahun, sumber, tt }: Props) {
+export function TrenPerBulan({ slot, target, bulanFilter, tahun, sumber, tt }: Props) {
+  const terpilih = (bulanKe: number) => cocokBulanTahun(bulanFilter, bulanKe, tahun);
   const [kotak, setKotak] = useState<HTMLDivElement | null>(null);
   const [gulir, setGulir] = useState<HTMLDivElement | null>(null);
   const [bisaGulir, setBisaGulir] = useState(false);
@@ -80,7 +81,7 @@ export function TrenPerBulan({ slot, target, bulanPilih, tahun, sumber, tt }: Pr
     }
   };
   const awal = () => {
-    const bulanIni = bulanPilih != null ? bulanPilih - 1 : -1;
+    const bulanIni = slot.findIndex((s) => terpilih(s.bulanKe));
     if (bulanIni >= 0) return bulanIni;
     for (let i = n - 1; i >= 0; i--) if (slot[i].item) return i;
     return 0;
@@ -103,7 +104,7 @@ export function TrenPerBulan({ slot, target, bulanPilih, tahun, sumber, tt }: Pr
           onKeyDown={onKey}
           // Fokus dari klik atau ketuk tidak boleh menimpa tooltip batang yang dituju: hanya fokus keyboard membuka bulan awal.
           onFocus={(e) => { if (e.target === e.currentTarget && e.currentTarget.matches(':focus-visible')) pilihAktif(aktif ?? awal()); }}
-          onBlur={(e) => { if (e.target === e.currentTarget) { setAktif(null); setStatus(''); tt.tutupTunda(); } }}>
+          onBlur={(e) => { if (e.target === e.currentTarget) { setAktif(null); setStatus(''); if (!tt.tip?.sentuh) tt.tutupTunda(); } }}>
           <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" fontFamily="inherit">
             {slot.map((s, i) => {
               const x0 = M.l + i * cw;
@@ -113,12 +114,10 @@ export function TrenPerBulan({ slot, target, bulanPilih, tahun, sumber, tt }: Pr
                 <g key={s.bulanKe}>
                   {aktif === i && <rect className="af-aktif" x={x0} y={M.t - 20} width={cw} height={H - M.t - M.b + 20} />}
                   {typeof v === 'number' && (
-                    <>
-                      <rect className={`af-bar${bulanPilih === s.bulanKe ? ' af-bar-pilih' : ''}`} x={bx} y={y(v)} width={bw} height={Math.max(y(0) - y(v), 0)} />
-                      <text className="af-lbl-tren" x={bx + bw / 2} y={y(v) - 6} textAnchor="middle">{persenId(v)}</text>
-                    </>
+                    <rect className={`af-bar${terpilih(s.bulanKe) ? ' af-bar-pilih' : ''}`} x={bx} y={y(v)} width={bw} height={Math.max(y(0) - y(v), 0)} />
                   )}
                   <line className="af-seg" x1={x0 + 2} x2={x0 + cw - 2} y1={y(target)} y2={y(target)} />
+                  {typeof v === 'number' && <text className="af-lbl-tren" x={bx + bw / 2} y={y(v) - 6} textAnchor="middle">{persenId(v)}</text>}
                   <text className="af-sb" x={x0 + cw / 2} y={H - 8} textAnchor="middle">{s.label}</text>
                   <rect ref={(el) => { hitRef.current[i] = el; }} x={x0} y={M.t - 20} width={cw} height={H - M.t - M.b + 20} fill="transparent"
                     {...tt.pasang(`tren ${s.label}`, () => isiTip(i))} />

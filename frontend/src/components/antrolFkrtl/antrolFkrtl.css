@@ -8,9 +8,7 @@
   --af-bi-lbl: #9cc0ea; --af-target: #e5e7eb; --af-muda: #14233a; --af-daftar: #161f3d; --af-lu: #ff8a80;
   --af-row: #1c2650; --af-grid: #2c3654; --af-skel: #2c3654;
 }
-.sapa-page.af-page { container: af / inline-size; max-width: 1600px; margin-inline: auto; padding: 16px; }
-@media (min-width: 640px) { .sapa-page.af-page { padding: 24px; } }
-@media (min-width: 1024px) { .sapa-page.af-page { padding: 32px; } }
+.sapa-page.af-page { container: af / inline-size; max-width: 1600px; margin-inline: auto; padding: 0; } /* jarak tepi dari .berry-workspace */
 
 .af-hal { display: flex; flex-direction: column; gap: 12px; font-size: 14px; line-height: 1.45; color: var(--text-main); }
 .af-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -60,7 +58,7 @@
 .af-memuat { font-size: 12px; font-weight: 400; color: var(--text-muted); }
 .af-tren .af-kepala h2 { text-align: center; }
 .af-redup { opacity: .5; }
-.af-tren-isi { padding: 8px 12px 4px; height: 300px; position: relative; }
+.af-tren-isi { padding: 8px 12px 4px; position: relative; }
 .af-tren-isi svg { display: block; }
 .af-daftar { background: var(--af-daftar); flex: 1 1 0; min-height: 0; position: relative; border-radius: 0 0 12px 12px; overflow: hidden; }
 /* isi digulir di dalam panel; posisi mutlak supaya panjang daftar tidak menambah tinggi baris grid */
@@ -115,7 +113,7 @@
 /* responsif menurut lebar isi .sapa-page */
 @container af (width < 960px) {
   .af-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "kiri" "tren" "bawah"; grid-template-rows: none; }
-  .af-kiri { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; align-self: auto; }
+  .af-kiri { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; align-self: auto; grid-template-rows: auto minmax(0, 1fr); }
   .af-kiri .af-lu, .af-kiri .af-kpi { grid-column: 1; }
   .af-kiri .af-filt { grid-column: 2; grid-row: 1 / 3; }
   .af-kiri .af-unduh { grid-column: 1 / -1; }
@@ -134,7 +132,7 @@
   .af-geser { display: block; }
   .af-baris { grid-template-columns: 50% 1fr; }
 }
-@media (pointer: coarse) { @container af (width < 640px) { .af-baris { min-height: 44px; } .af-nm { white-space: normal; } } }
+@media (pointer: coarse) { @container af (width < 640px) { .af-baris { min-height: 44px; } .af-nm { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } } }
 
 /* kontras tinggi */
 @media (forced-colors: active) {

@@ -65,7 +65,14 @@ export function posisiTooltip(a: Kotak, t: { w: number; h: number }, vp: { w: nu
   const x0 = jepit(a.left, tepi, vp.w - t.w - tepi);
   if (a.bottom + jarak + t.h <= vp.h - tepi) return { left: x0, top: a.bottom + jarak, sisi: 'bawah' as const };
   if (a.top - jarak - t.h >= tepi) return { left: x0, top: a.top - jarak - t.h, sisi: 'atas' as const };
-  return { left: x0, top: jepit(a.bottom + jarak, tepi, vp.h - t.h - tepi), sisi: 'bawah' as const };
+  // Tak ada sisi yang muat: pakai sisi atas atau bawah yang ruangnya lebih besar, dengan tinggi dibatasi ruang itu
+  // (tooltip digulir sendiri) supaya baris jangkar tidak tertutup.
+  const ruangBawah = vp.h - tepi - (a.bottom + jarak);
+  const ruangAtas = a.top - jarak - tepi;
+  // Ruang terlalu sempit (mis. HP mendatar): lebih baik utuh menutup jangkar daripada kotak gulir beberapa piksel.
+  if (Math.max(ruangAtas, ruangBawah) < Math.min(t.h, 160)) return { left: x0, top: jepit(a.bottom + jarak, tepi, vp.h - t.h - tepi), sisi: 'bawah' as const };
+  if (ruangBawah >= ruangAtas) return { left: x0, top: a.bottom + jarak, sisi: 'bawah' as const, maxH: ruangBawah };
+  return { left: x0, top: a.top - jarak - Math.min(t.h, ruangAtas), sisi: 'atas' as const, maxH: ruangAtas };
 }
 
 /** Koordinat Y grafik mini: nilai terkecil..terbesar dengan ruang 15% di atas dan bawah; semua sama -> tengah. */
@@ -75,6 +82,13 @@ export function yMini(nilai: number[], yAtas: number, yBawah: number): number[] 
   if (mx === mn) return nilai.map(() => (yAtas + yBawah) / 2);
   const pad = (mx - mn) * 0.15, lo = mn - pad, hi = mx + pad;
   return nilai.map((v) => yBawah - ((v - lo) / (hi - lo)) * (yBawah - yAtas));
+}
+
+/** Bulan (dan tahun, bila filter memuatnya) dari teks filter Bulan cocok dengan slot bulan ke-`bulanKe` di tahun `tahun`. */
+export function cocokBulanTahun(teksFilter: string | null | undefined, bulanKe: number, tahun: string): boolean {
+  if (bulanKeDariFilter(teksFilter) !== bulanKe) return false;
+  const th = /\b(\d{4})\b/.exec(teksFilter ?? '')?.[1];
+  return !th || th === tahun;
 }
 
 /** Teks #status-filter setelah data tiba. */

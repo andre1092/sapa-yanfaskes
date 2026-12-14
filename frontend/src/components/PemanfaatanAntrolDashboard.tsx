@@ -6,7 +6,7 @@ import type { FkrtlAntrolStats, FkrtlFilterParams, FkrtlTren } from '../hooks/us
 import { apiClient } from '../lib/apiClient';
 import { exportToCSV, exportToExcel, exportToJPEG } from '../utils/exportUtils';
 import { targetSumber } from '../lib/antrolJpeg';
-import { angkaId, bulanKeDariFilter, lastUpdateIso, persenId, slotBulan, teksStatusFilter } from '../lib/antrolBi';
+import { angkaId, lastUpdateIso, persenId, slotBulan, teksStatusFilter } from '../lib/antrolBi';
 import { useAuthStore } from '../store/authStore';
 import { bolehMelakukan } from '../lib/izinPeran';
 import { IsiTip, LapisanTooltip } from './antrolFkrtl/Tooltip';
@@ -108,12 +108,13 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   const poli = tak?.top_poli ?? [];
   const kosongSemua = !!tak && trend.length === 0 && faskes.length === 0 && poli.length === 0;
 
-  const sumberLabel = filters.sumber === 'Mobile JKN' ? 'Mobile JKN' : 'Semua Sumber';
-  const target = tak?.target ?? targetSumber(filters.sumber);
-  const slot = slotBulan(trend, filters.tahun);
-  const tahunTampil = slot.find((s) => s.item)?.item?.tahun ?? (filters.tahun && filters.tahun !== '(All)' ? filters.tahun : '');
-  const bulanPilih = bulanKeDariFilter(filters.bulan);
-  const periodeTeks = (tak?.status !== 'no_data' && tak?.selected_period) || (filters.bulan && filters.bulan !== '(All)' ? filters.bulan : `Tahun ${filters.tahun}`);
+  // Label, subjudul, dan status mengikuti filter data yang sedang tampil (bukan filter baru selama data lama masih dipajang).
+  const fd = tak?.filters ?? filters;
+  const sumberLabel = fd.sumber === 'Mobile JKN' ? 'Mobile JKN' : 'Semua Sumber';
+  const target = tak?.target ?? targetSumber(fd.sumber);
+  const slot = slotBulan(trend, fd.tahun);
+  const tahunTampil = slot.find((s) => s.item)?.item?.tahun ?? (fd.tahun && fd.tahun !== '(All)' ? fd.tahun : '');
+  const periodeTeks = (tak?.status !== 'no_data' && tak?.selected_period) || (fd.bulan && fd.bulan !== '(All)' ? fd.bulan : `Tahun ${fd.tahun}`);
   const kpi = tak?.kpi ?? null;
 
   // Opsi filter: dari respons ini; saat gagal dari respons sukses terakhir; bila belum pernah, hanya nilai terpilih.
@@ -132,7 +133,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
       ? 'Memuat data…'
       : kosongSemua
         ? TEKS_KOSONG
-        : teksStatusFilter({ jumlahFaskes: faskes.length, periode: periodeTeks, sumber: sumberLabel, namaRs: filters.nama_rs });
+        : teksStatusFilter({ jumlahFaskes: faskes.length, periode: periodeTeks, sumber: sumberLabel, namaRs: fd.nama_rs });
 
   const ringkasan = Object.entries(filters)
     .filter(([, value]) => value && value !== '(All)' && value !== 'All Sumber')
@@ -206,7 +207,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
               )) : {})}>
               <div className="af-kpi-kepala">
                 <b>Pemanfaatan</b>
-                <i>{filters.bulan === '(All)' ? (filters.tahun === '(All)' ? 'Akumulasi Semua Tahun' : `Akumulasi Tahun ${filters.tahun}`) : `Periode ${periodeTeks}`}</i>
+                <i>{fd.bulan === '(All)' ? (fd.tahun === '(All)' ? 'Akumulasi Semua Tahun' : `Akumulasi Tahun ${fd.tahun}`) : `Periode ${periodeTeks}`}</i>
               </div>
               <div className="af-kpi-badan">{kpi ? persenId(kpi.capaian) : '–'}</div>
             </div>
@@ -264,7 +265,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
           <section className={`af-panel af-tren${redup}`} aria-labelledby="af-h-tren" aria-busy={memuat || undefined}>
             <div className="af-kepala"><h2 id="af-h-tren">Tren Perbulan</h2>{Memuat}</div>
             {awal ? skel(280) : galat ? galatIsi(true) : trend.length === 0 ? kosongIsi() : (
-              <TrenPerBulan slot={slot} target={target} bulanPilih={bulanPilih} tahun={tahunTampil} sumber={sumberLabel} tt={tt} />
+              <TrenPerBulan slot={slot} target={target} bulanFilter={fd.bulan ?? '(All)'} tahun={tahunTampil} sumber={sumberLabel} tt={tt} />
             )}
           </section>
 

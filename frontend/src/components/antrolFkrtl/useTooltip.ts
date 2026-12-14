@@ -13,12 +13,22 @@ export function useTooltip() {
   const [tip, setTipState] = useState<TipState | null>(null);
   const tipRef = useRef<TipState | null>(null);
   const timer = useRef<number | undefined>(undefined);
+  const tipePointer = useRef('');
+  const lewatiFokus = useRef(false);
 
   const setTip = useCallback((t: TipState | null) => { tipRef.current = t; setTipState(t); }, []);
   const batal = useCallback(() => { window.clearTimeout(timer.current); }, []);
   const tutup = useCallback(() => { batal(); setTip(null); }, [batal, setTip]);
   const tutupTunda = useCallback(() => { batal(); timer.current = window.setTimeout(() => setTip(null), JEDA_TUTUP_MS); }, [batal, setTip]);
   const buka = useCallback((anchor: Element, isi: ReactNode, nama: string, sentuh = false) => { batal(); setTip({ anchor, isi, nama, sentuh }); }, [batal, setTip]);
+
+  /** Tutup dialog sentuh lewat ✕ dan kembalikan fokus ke jangkar pemicu (tanpa membuka tooltip lagi). */
+  const tutupKeJangkar = useCallback(() => {
+    const a = tipRef.current?.anchor;
+    tutup();
+    const el = a?.isConnected ? (a.closest('[tabindex]') as HTMLElement | null) : null;
+    if (el) { lewatiFokus.current = true; el.focus(); lewatiFokus.current = false; }
+  }, [tutup]);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -36,15 +46,22 @@ export function useTooltip() {
 
   /** Penangan untuk satu elemen jangkar. `isi` dipanggil saat dibuka, jadi selalu memakai data terbaru. */
   const pasang = (nama: string, isi: () => ReactNode) => ({
-    'aria-describedby': ID_TIP,
+    // Hanya jangkar yang tooltipnya sedang terbuka yang menunjuk ke #af-tip.
+    'aria-describedby': tip?.nama === nama ? ID_TIP : undefined,
     onPointerEnter: (e: RPointerEvent<Element>) => { if (e.pointerType !== 'touch') buka(e.currentTarget, isi(), nama); },
     onPointerLeave: (e: RPointerEvent<Element>) => { if (e.pointerType !== 'touch') tutupTunda(); },
-    onPointerDown: (e: RPointerEvent<Element>) => { if (e.pointerType === 'touch') buka(e.currentTarget, isi(), nama, true); },
-    onFocus: (e: { currentTarget: Element }) => { if (!tipRef.current?.sentuh) buka(e.currentTarget, isi(), nama); },
+    // Dialog sentuh dibuka saat ketukan selesai (click), bukan saat jari turun: geser atau gulir (pointercancel) tidak membukanya.
+    onPointerDown: (e: RPointerEvent<Element>) => { tipePointer.current = e.pointerType; },
+    onPointerCancel: () => { tipePointer.current = ''; },
+    onClick: (e: { currentTarget: Element }) => {
+      if (tipePointer.current === 'touch') buka(e.currentTarget, isi(), nama, true);
+      tipePointer.current = '';
+    },
+    onFocus: (e: { currentTarget: Element }) => { if (!tipRef.current?.sentuh && !lewatiFokus.current && tipePointer.current !== 'touch') buka(e.currentTarget, isi(), nama); },
     onBlur: () => { if (!tipRef.current?.sentuh) tutupTunda(); },
   });
 
-  return { tip, buka, tutup, tutupTunda, batal, pasang };
+  return { tip, buka, tutup, tutupKeJangkar, tutupTunda, batal, pasang };
 }
 
 export type Tooltip = ReturnType<typeof useTooltip>;
