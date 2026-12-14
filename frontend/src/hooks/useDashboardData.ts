@@ -49,6 +49,8 @@ export interface FkrtlAntrolStats {
   poli_message?: string;
   poli_sources?: string[];
   filter_options: FkrtlFilterOptions;
+  // Diisi di sisi klien: filter yang menghasilkan respons ini (label tetap cocok dengan data selama keepPreviousData).
+  filters: FkrtlFilterParams;
 }
 
 export interface DashboardStats {
@@ -91,6 +93,7 @@ export const useFkrtlAntrolData = (filters: FkrtlFilterParams = {}, enabled: boo
         top_faskes: arr(d.top_faskes).map((f) => ({ ...f, tren7: arr(f.tren7) })),
         top_poli: arr(d.top_poli).map((p) => ({ ...p, tren7: arr(p.tren7) })),
         poli_sources: arr(d.poli_sources),
+        filters,
       };
     },
     enabled: enabled,

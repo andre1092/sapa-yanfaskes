@@ -12,7 +12,7 @@ const selCapaianJpeg = (nilai: unknown, target: number): React.CSSProperties => 
   const warna = WARNA_SEL[warnaAntrol(nilai, target)];
   return { ...SEL_JPEG, textAlign: 'right', backgroundColor: warna.latar, color: warna.teks, fontWeight: 700 };
 };
-const persenJpeg = (nilai: unknown): string => (typeof nilai === 'number' && Number.isFinite(nilai) ? `${nilai.toFixed(2)}%` : '-');
+const persenJpeg = (nilai: unknown): string => (typeof nilai === 'number' && Number.isFinite(nilai) ? `${nilai.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : '-');
 const KETERANGAN_JPEG: { warna: WarnaCapaian; label: string }[] = [
   { warna: 'merah', label: 'Merah: capaian 0' },
   { warna: 'kuning', label: 'Kuning: di atas 0, belum mencapai target' },

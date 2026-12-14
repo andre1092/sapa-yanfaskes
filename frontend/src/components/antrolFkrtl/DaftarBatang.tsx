@@ -22,7 +22,7 @@ export function DaftarBatang({ baris, label, garis, tt }: { baris: BarisBatang[]
         const luar = labelDiLuar(pct, lebar);
         return (
           <div key={b.kunci} className="af-baris" role="listitem" tabIndex={0} {...tt.pasang(b.namaTip, b.isiTip)}>
-            <span className="af-nm" title={b.nama}>{b.nama}</span>
+            <span className="af-nm">{b.nama}</span>
             <span className="af-trek" ref={i === 0 ? setTrek : undefined}>
               <span className={`af-isi${luar ? ' af-luar' : ''}`} style={{ width: `${pct}%` }}><span>{persenId(b.capaian)}</span></span>
             </span>

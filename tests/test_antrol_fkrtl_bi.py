@@ -167,3 +167,38 @@ def test_sumber_tidak_terbaca_adalah_galat_bukan_tanpa_data(monkeypatch, sheets)
     with pytest.raises(HTTPException) as e:
         _panggil(monkeypatch, sheets=sheets)
     assert e.value.status_code == 503
+
+
+def test_snapshot_terakhir_menurut_waktu_bukan_urutan_baris(monkeypatch):
+    # Snapshot terbaru (12/14) sengaja ditulis di atas snapshot lama (12/10), seperti urutan Jan 2026 di sheet.
+    baru = [_lap("12/14/2026 0:33:06", RS_A, 30, 40, 50), _lap("12/14/2026 0:33:06", RS_B, 10, 20, 25)]
+    lap = baru + _lap_rows()
+    k = _panggil(monkeypatch, lap=lap, bulan="Desember 2026")["kpi"]
+    assert (k["antrean"], k["sep_antrol"]) == (40, 60)
+    des = next(p for p in _panggil(monkeypatch, lap=lap)["trend_per_bulan"] if p["month"] == "Des 26")
+    assert (des["antrean"], des["sep_antrol"], des["avg_capaian"]) == (40, 60, 66.67)
+
+
+def test_ekspor_faskes_persen_half_up_sama_dengan_halaman(monkeypatch):
+    for name in ("AUTH0_DOMAIN", "SAPA_DEV_AUTH_BYPASS", "VERCEL_ENV", "SCIM_BEARER_TOKEN", "SMTP_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    sys.modules.pop("index", None)
+    api = importlib.import_module("index")
+    data = {"DB_FASKES": _faskes(), "DB_LAP_ANTROL_FKRTL": pl.DataFrame(_lap_rows()), "per_poli": pl.DataFrame(POLI)}
+    monkeypatch.setattr(api, "fetch_multiple_sheets", lambda *a, **k: data)
+    r = asyncio.run(api.export_fkrtl_data(type="faskes", tahun="2026", bulan="Desember 2026", kabupaten="(All)",
+                                          kelas_rs=None, nama_rs="(All)", sumber="Mobile JKN", user={"role": "viewer"}))
+    rs_b = next(f for f in r["data"] if RS_B[0] in f["Faskes"])
+    assert rs_b["mjkn_pct"] == 2.68  # 107/4000 = 2,675 → half-up, sama dengan halaman
+
+
+def test_last_update_menurut_waktu_bukan_baris_paling_bawah(monkeypatch):
+    lap = _lap_rows() + [_lap("1/31/2026 23:59:59", RS_A, 1, 1, 1)]  # baris lama ditempel di bawah
+    assert _panggil(monkeypatch, lap=lap)["last_update"] == "01/28/2027 23:59:59"
+
+
+def test_snapshot_tanpa_jam_dibandingkan_menurut_tanggal(monkeypatch):
+    sys.modules.pop("index", None)
+    api = importlib.import_module("index")
+    df = pl.DataFrame({"BulanTahun": ["Agustus 2026"] * 2, "RawTimestamp": ["8/25/2026 5:32:44", "8/31/2026"]})
+    assert api._snapshot_terakhir_per_bulan(df) == {"Agustus 2026": "8/31/2026"}

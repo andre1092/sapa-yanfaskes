@@ -1120,6 +1120,27 @@ def fetch_live_google_sheets(spreadsheet_id: str, force_refresh: bool = False) -
         
     return {}
 
+def _waktu_snapshot(raw_ts: str) -> datetime:
+    teks = format_timestamp_standard(raw_ts)
+    for fmt in ("%m/%d/%Y %H:%M:%S", "%m/%d/%Y", "%Y-%m-%d"):  # entri manual bisa tanpa jam
+        try:
+            return datetime.strptime(teks, fmt)
+        except ValueError:
+            pass
+    return datetime.min
+
+
+def _snapshot_terakhir_per_bulan(df: pl.DataFrame) -> Dict[str, str]:
+    """BulanTahun -> RawTimestamp snapshot terbaru menurut waktunya, bukan urutan baris sheet (sheet bisa tidak kronologis)."""
+    terbaru: Dict[str, Tuple[datetime, str]] = {}
+    for bt, raw in zip(df["BulanTahun"].to_list(), df["RawTimestamp"].to_list()):
+        if bt and raw:
+            waktu = _waktu_snapshot(raw)
+            if bt not in terbaru or waktu >= terbaru[bt][0]:
+                terbaru[bt] = (waktu, raw)
+    return {bt: raw for bt, (_, raw) in terbaru.items()}
+
+
 def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_month: Dict[str, str]) -> pl.DataFrame:
     """Snapshot terakhir bulan terpilih (atau tiap bulan untuk "(All)"); bulan tanpa snapshot disaring per BulanTahun,
     supaya snapshot lama yang kosong tidak ikut (CEO 2026-11-30, dipakai statistik dan ekspor)."""
@@ -1314,7 +1335,7 @@ async def get_fkrtl_antrol_stats(
         non_empty_ts = [t for t in raw_ts_list if t]
         if non_empty_ts:
             # Format to strict MM/DD/YYYY HH:MM:SS
-            last_update_str = format_timestamp_standard(non_empty_ts[-1])
+            last_update_str = format_timestamp_standard(max(non_empty_ts, key=_waktu_snapshot))
 
         # 6. Parse Timestamps in df_antrol (handles '8/25/2026 5:32:44', '2026-08-25', etc.)
         parsed_antrol = [parse_date_info(ts) for ts in raw_ts_list]
@@ -1333,15 +1354,12 @@ async def get_fkrtl_antrol_stats(
 
         # 7. Map each BulanTahun to its LATEST Timestamp in DB_LAP_ANTROL_FKRTL
         # Rows appended chronologically: later rows contain newer snapshots for each month
-        latest_ts_by_month: Dict[str, str] = {}
+        latest_ts_by_month = _snapshot_terakhir_per_bulan(df_antrol)
         latest_ts_formatted_by_month: Dict[str, str] = {}
-        for row in df_antrol.iter_rows(named=True):
-            bt = row.get("BulanTahun")
-            bts = row.get("BulanTahunShort")
-            raw_ts = row.get("RawTimestamp")
-            if bt and raw_ts:
-                latest_ts_by_month[bt] = raw_ts
-                formatted_ts = format_timestamp_standard(raw_ts)
+        for row in df_antrol.select(["BulanTahun", "BulanTahunShort", "RawTimestamp"]).unique().iter_rows(named=True):
+            bt, bts = row["BulanTahun"], row["BulanTahunShort"]
+            if bt and row["RawTimestamp"] == latest_ts_by_month.get(bt):
+                formatted_ts = format_timestamp_standard(row["RawTimestamp"])
                 latest_ts_formatted_by_month[bt] = formatted_ts
                 if bts:
                     latest_ts_formatted_by_month[bts] = formatted_ts
@@ -1691,12 +1709,7 @@ async def export_fkrtl_data(
 
         # 5. Extract Timestamps (keep latest per month)
         # Antrol
-        latest_ts_by_month = {}
-        for row in df_antrol.iter_rows(named=True):
-            bt = row.get("BulanTahun")
-            raw_ts = row.get("RawTimestamp")
-            if bt and raw_ts:
-                latest_ts_by_month[bt] = raw_ts
+        latest_ts_by_month = _snapshot_terakhir_per_bulan(df_antrol)
 
         # 6. Apply standard filters (excluding Sumber, as export needs all)
         filtered_antrol = df_antrol
@@ -1732,7 +1745,11 @@ async def export_fkrtl_data(
                 )
                 .sort("all_sumber_pct", descending=True)
             )
-            return {"status": "success", "data": faskes_query.to_dicts()}
+            data = faskes_query.to_dicts()
+            for r in data:  # dibulatkan half-up dari bilangan bulat, sama dengan halaman
+                r["all_sumber_pct"] = capaian_pct(r["sum_num_all"], r["sum_den_all"])
+                r["mjkn_pct"] = capaian_pct(r["sum_num_mjkn"], r["sum_den_mjkn"])
+            return {"status": "success", "data": data}
 
         else:
             raise HTTPException(status_code=400, detail="Invalid export type")

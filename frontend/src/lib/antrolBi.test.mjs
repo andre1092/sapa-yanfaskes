@@ -71,6 +71,23 @@ test('posisi tooltip: kanan, kiri, bawah, atas, tidak keluar layar', () => {
   assert.ok(sempit.left >= 8);
 });
 
+test('posisi cadangan memilih sisi atas atau bawah yang lebih lega dan membatasi tinggi', () => {
+  const vp = { w: 1000, h: 650 }, t = { w: 300, h: 400 };
+  const bawah = L.posisiTooltip({ left: 0, top: 300, right: 990, bottom: 328 }, t, vp);
+  assert.equal(bawah.sisi, 'bawah'); assert.equal(bawah.top, 324); assert.equal(bawah.maxH, 318);
+  const atas = L.posisiTooltip({ left: 0, top: 330, right: 990, bottom: 358 }, t, vp);
+  assert.equal(atas.sisi, 'atas'); assert.equal(atas.maxH, 326); assert.equal(atas.top, 334 - 326);
+  assert.ok(atas.top + atas.maxH <= 330 + 4); // tidak menutup baris jangkar
+});
+
+test('sorotan bulan mencocokkan bulan dan tahun', () => {
+  assert.equal(L.cocokBulanTahun('Desember 2026', 12, '2026'), true);
+  assert.equal(L.cocokBulanTahun('Desember 2025', 12, '2026'), false);
+  assert.equal(L.cocokBulanTahun('Desember 2026', 11, '2026'), false);
+  assert.equal(L.cocokBulanTahun('(All)', 12, '2026'), false);
+  assert.equal(L.cocokBulanTahun('Desember', 12, '2026'), true);
+});
+
 test('sumbu Y grafik mini: ruang 15 persen, semua sama di tengah', () => {
   const y = L.yMini([0, 100], 0, 100); // pad 15 -> lo -15, hi 115
   assert.ok(Math.abs(y[0] - (100 - (15 / 130) * 100)) < 1e-9);
@@ -82,4 +99,10 @@ test('sumbu Y grafik mini: ruang 15 persen, semua sama di tengah', () => {
 test('teks status filter', () => {
   assert.equal(L.teksStatusFilter({ jumlahFaskes: 27, periode: 'Desember 2026', sumber: 'Mobile JKN' }), 'Menampilkan 27 faskes, Desember 2026, Mobile JKN.');
   assert.equal(L.teksStatusFilter({ jumlahFaskes: 1, periode: 'Desember 2026', sumber: 'Semua Sumber', namaRs: 'RS X' }), 'Menampilkan 1 faskes, Desember 2026, Semua Sumber, RS X.');
+});
+
+test('posisi cadangan: ruang terlalu sempit (HP mendatar) kembali dijepit utuh di layar tanpa maxH', () => {
+  const p = L.posisiTooltip({ left: 321, top: 40, right: 378, bottom: 286 }, { w: 480, h: 110 }, { w: 844, h: 340 });
+  assert.equal(p.maxH, undefined);
+  assert.ok(p.top >= 8 && p.top + 110 <= 340 - 8);
 });
