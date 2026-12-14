@@ -19,7 +19,7 @@ class PerPoliTest(unittest.TestCase):
 
     def test_weighted_ratio_and_leading_zero(self):
         result = self.build([row(), row(Kdppk="0002", **{"Jumlah Antrean Sesuai Sumber": 90, "Jumlah SEP dengan Antrol": 100, "Waktu Pengambilan": "2026-10-21 11:32:00", "Capaian (%)": 0.9})])
-        self.assertEqual(result["top_poli"], [{"poli": "POLI A", "kode_poli": "005", "avg_capaian": 83.33}])
+        self.assertEqual(result["top_poli"], [{"poli": "POLI A", "kode_poli": "005", "avg_capaian": 83.33, "antrean": 100, "sep_antrol": 120, "sep_rjtl": 50}])
         self.assertEqual(len(result["data"]), 2)
 
     def test_latest_hospital_snapshot_removes_disappeared_poli(self):
@@ -90,7 +90,7 @@ class PerPoliTest(unittest.TestCase):
             row(Periode="2026-10-20T02:31:11", Kdppk="0002", **{"Waktu Pengambilan": "2026-10-21 11:32:00"}),
         ])
         self.assertEqual(len(result["data"]), 2)
-        self.assertEqual(result["top_poli"], [{"poli": "POLI A", "kode_poli": "005", "avg_capaian": 75.0}])
+        self.assertEqual(result["top_poli"], [{"poli": "POLI A", "kode_poli": "005", "avg_capaian": 75.0, "antrean": 30, "sep_antrol": 40, "sep_rjtl": 50}])
 
     def test_invalid_timestamp_period_is_rejected(self):
         for period in ("2026-13", "2026-02-30T02:31:11", "2026-10-20T25:31:11", "2026-10-20T02:31:11junk", "invalid"):

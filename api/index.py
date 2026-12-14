@@ -31,9 +31,9 @@ except Exception:
     pl = None
     HAS_POLARS = False
 try:
-    from .per_poli import build_poli_data
+    from .per_poli import build_poli_data, capaian_pct
 except ImportError:
-    from per_poli import build_poli_data
+    from per_poli import build_poli_data, capaian_pct
 try:
     from .laras_service import get_laras_data, LarasSourceUnavailable
 except ImportError:
@@ -1008,6 +1008,8 @@ def parse_date_info(val: Any):
         month_short_str = f"{month_short} {year_str[-2:]}"
         sort_key = f"{year:04d}{month:02d}"
         return year_str, month_full_str, month_short_str, sort_key, month
+    # Timestamp tak terbaca: baris dilewati (dulu None membuat seluruh endpoint antrol galat 500).
+    return None, None, None, None, None
         
 def format_timestamp_standard(ts_str: Any) -> str:
     """
@@ -1128,6 +1130,24 @@ def _saring_bulan_antrol(df: pl.DataFrame, bulan: Optional[str], latest_ts_by_mo
     return df.filter(pl.col("RawTimestamp").is_in(semua)) if semua else df
 
 
+def _label_bulan(ym: int) -> Dict[str, str]:
+    """ym = tahun*12 + (bulan-1) -> {"month": "Des 26", "month_full": "Desember 2026"}."""
+    tahun, bulan = divmod(ym, 12)
+    return {"month": f"{MONTH_SHORT_ID[bulan + 1]} {str(tahun)[-2:]}", "month_full": f"{MONTH_NAMES_ID[bulan + 1]} {tahun}"}
+
+
+def _ym(sort_key: str) -> int:
+    return int(sort_key[:4]) * 12 + int(sort_key[4:6]) - 1
+
+
+def _tren7(per_bulan: Dict[int, List[float]], acuan: Optional[int]) -> List[Dict[str, Any]]:
+    """Bulan acuan + 6 bulan sebelumnya (boleh lintas tahun); bulan tanpa data dilewati, seperti BI."""
+    if acuan is None:
+        return []
+    return [{**_label_bulan(ym), "capaian": capaian_pct(*per_bulan[ym])}
+            for ym in range(acuan - 6, acuan + 1) if ym in per_bulan]
+
+
 def fetch_multiple_sheets(spreadsheet_id: str, range_names: List[str], force_refresh: bool = False) -> Dict[str, pl.DataFrame]:
     if force_refresh:
         invalidate_sheets_cache(spreadsheet_id)
@@ -1145,6 +1165,8 @@ def fetch_multiple_sheets(spreadsheet_id: str, range_names: List[str], force_ref
     return {}
 
 # --- FKRTL PEMANFAATAN ANTROL ANALYTICS ENDPOINT ---
+_GALAT_SUMBER_ANTROL = "Data antrean FKRTL belum dapat dibaca dari sumbernya. Silakan coba lagi."
+
 @app.get("/api/v1/fkrtl-antrol-stats")
 async def get_fkrtl_antrol_stats(
     tahun: Optional[str] = None,
@@ -1159,6 +1181,8 @@ async def get_fkrtl_antrol_stats(
     try:
         # 1. Audit logger hook
         role = user.get("role", "viewer") if isinstance(user, dict) else "viewer"
+        target = 80 if sumber == "Mobile JKN" else 95
+        cabang = kepwil = None
         logger.info(f"Accessing fkrtl-antrol-stats - role: {role}, refresh: {refresh}")
 
         # 2. Retrieve the live hospital, summary, and per-poli sheets
@@ -1178,19 +1202,17 @@ async def get_fkrtl_antrol_stats(
         )
 
         if df_antrol.is_empty():
-            return {
-                "status": "no_data",
-                "message": "No data available.",
-                "last_update": "No data available.",
-                "selected_period": "No data available.",
-                "kpi_capaian": 0.0,
-                "trend_per_bulan": [],
-                "top_faskes": [],
-                "top_poli": poli_result["top_poli"],
-                "poli_message": poli_result["poli_message"],
-                "poli_sources": poli_result["poli_sources"],
-                "filter_options": {"tahun": [], "bulan": [], "kabupaten": [], "kelas_rs": [], "sumber": []}
-            }
+            # Sheet tidak terbaca: galat nyata supaya halaman menampilkan "Data belum tersedia", bukan "tanpa data".
+            raise HTTPException(status_code=503, detail=_GALAT_SUMBER_ANTROL)
+
+        # Cabang/Kepwil untuk tooltip BI: kolom pertama apa adanya (sheet punya kolom ganda Cabang dan Kdkr).
+        def _nilai_pertama(kolom: str) -> Optional[str]:
+            if kolom not in df_antrol.columns:
+                return None
+            return next((str(v).strip() for v in df_antrol[kolom].to_list() if v is not None and str(v).strip()), None)
+
+        cabang, kdkr = _nilai_pertama("Cabang"), _nilai_pertama("Kdkr")
+        kepwil = kdkr.zfill(2) if kdkr and kdkr.isdigit() else kdkr
 
         # 3. Clean and standardise headers for DB_FASKES
         faskes_cols = df_faskes.columns
@@ -1307,19 +1329,7 @@ async def get_fkrtl_antrol_stats(
         # Check if valid timestamp data exists
         has_valid_antrol_ts = df_antrol.filter(pl.col("Tahun").is_not_null()).height > 0
         if not has_valid_antrol_ts:
-            return {
-                "status": "no_data",
-                "message": "No data available.",
-                "last_update": last_update_str,
-                "selected_period": "No data available.",
-                "kpi_capaian": 0.0,
-                "trend_per_bulan": [],
-                "top_faskes": [],
-                "top_poli": poli_result["top_poli"],
-                "poli_message": poli_result["poli_message"],
-                "poli_sources": poli_result["poli_sources"],
-                "filter_options": {"tahun": [], "bulan": [], "kabupaten": [], "kelas_rs": [], "sumber": []}
-            }
+            raise HTTPException(status_code=503, detail=_GALAT_SUMBER_ANTROL)
 
         # 7. Map each BulanTahun to its LATEST Timestamp in DB_LAP_ANTROL_FKRTL
         # Rows appended chronologically: later rows contain newer snapshots for each month
@@ -1412,7 +1422,8 @@ async def get_fkrtl_antrol_stats(
         if filtered_antrol.is_empty():
             return {
                 "status": "no_data",
-                "message": "No data available.",
+                "message": "Tidak ada data untuk filter yang dipilih.",
+                "kpi": None, "target": target, "cabang": cabang, "kepwil": kepwil,
                 "last_update": last_update_str,
                 "selected_period": bulan if (bulan and bulan != "(All)") else f"Tahun {tahun or '2026'} (Semua Bulan)",
                 "kpi_capaian": 0.0,
@@ -1431,85 +1442,94 @@ async def get_fkrtl_antrol_stats(
                 }
             }
 
-        # 13. Compute Aggregations
-        # Determine columns based on selected Sumber
+        # 13. Compute Aggregations (jumlah dan capaian seperti BI)
         num_col = "_antrol_num"
         den_col = "_antrol_peserta" if (sumber == "Mobile JKN") else "_antrol_sep"
+        jumlah = [pl.col("_antrol_num").sum().alias("antrean"), pl.col("_antrol_sep").sum().alias("sep_rjtl"),
+                  pl.col("_antrol_peserta").sum().alias("sep_antrol"), pl.col(num_col).sum().alias("sum_num"),
+                  pl.col(den_col).sum().alias("sum_den")]
 
-        # Overall KPI Capaian
-        sum_num = filtered_antrol.select(pl.col(num_col).sum()).item() or 0.0
-        sum_den = filtered_antrol.select(pl.col(den_col).sum()).item() or 0.0
-        overall_capaian = (sum_num / sum_den * 100.0) if sum_den > 0 else 0.0
-        
-        # Tren Perbulan (Vertical Bar Chart - strictly by valid Month & Year using latest snapshots)
-        trend_base = df_antrol
+        def _jumlah(r: Dict[str, Any]) -> Dict[str, Any]:
+            return {"avg_capaian": capaian_pct(r["sum_num"], r["sum_den"]), "antrean": int(r["antrean"]),
+                    "sep_rjtl": int(r["sep_rjtl"]), "sep_antrol": int(r["sep_antrol"])}
+
+        kpi = _jumlah(filtered_antrol.select(jumlah).to_dicts()[0])
+        kpi["capaian"] = overall_capaian = kpi.pop("avg_capaian")
+
+        # Snapshot terakhir tiap bulan dengan semua filter KECUALI Bulan dan Tahun: dasar Tren dan tren7.
+        base_semua = df_antrol
         if all_latest_ts:
-            trend_base = trend_base.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
-            
-        if tahun and tahun != "(All)":
-            trend_base = trend_base.filter(pl.col("Tahun") == tahun)
+            base_semua = base_semua.filter(pl.col("RawTimestamp").is_in(all_latest_ts))
         if kabupaten and kabupaten != "(All)":
-            trend_base = trend_base.filter(pl.col("Kabupaten") == kabupaten)
+            base_semua = base_semua.filter(pl.col("Kabupaten") == kabupaten)
         if kelas_rs and kelas_rs != "(All)":
-            trend_base = trend_base.filter(pl.col("Kelas_RS") == kelas_rs)
+            base_semua = base_semua.filter(pl.col("Kelas_RS") == kelas_rs)
         if nama_rs and nama_rs != "(All)":
-            trend_base = trend_base.filter(pl.col("Nama_RS") == nama_rs)
+            base_semua = base_semua.filter(pl.col("Nama_RS") == nama_rs)
         if sumber and sumber != "(All)":
             if sumber in ("Semua Sumber", "All Sumber"):
-                trend_base = trend_base.filter(pl.col("Sumber").is_in(["Semua Sumber", "All Sumber"]))
+                base_semua = base_semua.filter(pl.col("Sumber").is_in(["Semua Sumber", "All Sumber"]))
             else:
-                trend_base = trend_base.filter(pl.col("Sumber") == sumber)
+                base_semua = base_semua.filter(pl.col("Sumber") == sumber)
+        base_semua = base_semua.filter(pl.col("SortKey").is_not_null() & pl.col("BulanTahunShort").is_not_null())
+        trend_base = base_semua.filter(pl.col("Tahun") == tahun) if tahun and tahun != "(All)" else base_semua
 
-        trend_query = (
-            trend_base
-            .filter(pl.col("SortKey").is_not_null() & pl.col("BulanTahunShort").is_not_null())
-            .group_by(["SortKey", "BulanTahunShort", "BulanTahun"])
-            .agg([
-                pl.col(num_col).sum().alias("sum_num"),
-                pl.col(den_col).sum().alias("sum_den")
-            ])
-            .with_columns(
-                pl.when(pl.col("sum_den") > 0)
-                .then((pl.col("sum_num") / pl.col("sum_den")) * 100.0)
-                .otherwise(0.0)
-                .alias("avg_capaian")
-            )
-            .sort("SortKey")
-        )
+        # Tren Perbulan (batang tegak, bulan yang punya data di tahun terpilih)
         trend_per_bulan = [
             {
                 "month": r["BulanTahunShort"],
-                "month_full": r.get("BulanTahun", r["BulanTahunShort"]),
-                "avg_capaian": round(r["avg_capaian"], 2),
-                "latest_timestamp": latest_ts_formatted_by_month.get(r.get("BulanTahun", ""), latest_ts_formatted_by_month.get(r["BulanTahunShort"], ""))
+                "month_full": r["BulanTahun"],
+                "bulan_ke": int(r["SortKey"][4:6]),
+                "tahun": r["SortKey"][:4],
+                **_jumlah(r),
+                "latest_timestamp": latest_ts_formatted_by_month.get(r["BulanTahun"], latest_ts_formatted_by_month.get(r["BulanTahunShort"], ""))
             }
-            for r in trend_query.to_dicts()
+            for r in trend_base.group_by(["SortKey", "BulanTahunShort", "BulanTahun"]).agg(jumlah).sort("SortKey").to_dicts()
         ]
 
-        # Top Faskes Ranking (Horizontal Bar Chart)
-        faskes_query = (
-            filtered_antrol
-            .filter(pl.col("Faskes").is_not_null() & (pl.col("Faskes") != ""))
-            .group_by("Faskes")
-            .agg([
-                pl.col(num_col).sum().alias("sum_num"),
-                pl.col(den_col).sum().alias("sum_den")
-            ])
-            .with_columns(
-                pl.when(pl.col("sum_den") > 0)
-                .then((pl.col("sum_num") / pl.col("sum_den")) * 100.0)
-                .otherwise(0.0)
-                .alias("avg_capaian")
-            )
-            .sort("avg_capaian", descending=True)
-            .limit(15)
-        )
-        top_faskes = [
-            {"faskes": r["Faskes"], "avg_capaian": round(r["avg_capaian"], 2)}
-            for r in faskes_query.to_dicts()
-        ]
+        # tren7: acuan = Bulan terpilih, atau bulan terbaru yang punya data di Tahun terpilih.
+        if bulan and bulan != "(All)":
+            kunci = df_antrol.filter(pl.col("BulanTahun") == bulan)["SortKey"].drop_nulls()
+        else:
+            kunci = trend_base["SortKey"].drop_nulls()
+        acuan = _ym(kunci.max()) if kunci.len() else None
+        jendela = base_semua.with_columns(
+            pl.col("SortKey").map_elements(_ym, return_dtype=pl.Int64).alias("_ym")
+        ) if acuan is not None else base_semua.clear()
+        jendela = jendela.filter(pl.col("_ym").is_between(acuan - 6, acuan)) if acuan is not None else jendela
 
-        top_poli = poli_result["top_poli"]
+        def _per_bulan(df: pl.DataFrame, kunci_grup: List[str]) -> Dict[Any, Dict[int, List[float]]]:
+            hasil: Dict[Any, Dict[int, List[float]]] = {}
+            for r in df.group_by(kunci_grup + ["_ym"]).agg(jumlah).to_dicts():
+                hasil.setdefault(tuple(r[k] for k in kunci_grup), {})[r["_ym"]] = [r["sum_num"], r["sum_den"]]
+            return hasil
+
+        kpi["tren7"] = _tren7(_per_bulan(jendela, []).get((), {}), acuan) if acuan is not None else []
+        tren_faskes = _per_bulan(jendela, ["Kdppk"]) if acuan is not None else {}
+
+        # Faskes: SEMUA RS yang punya data untuk filter aktif (BI tidak membatasi 15), urut capaian lalu nama.
+        top_faskes = sorted([
+            {"faskes": r["Faskes"] or r["Kdppk"], "kode": r["Kdppk"], "kabupaten": r["Kabupaten"], **_jumlah(r),
+             "tren7": _tren7(tren_faskes.get((r["Kdppk"],), {}), acuan)}
+            for r in filtered_antrol
+            .filter(pl.col("Kdppk").is_not_null() & (pl.col("Kdppk") != ""))
+            .group_by("Kdppk")
+            .agg([pl.col("Faskes").drop_nulls().last(), pl.col("Kabupaten").last(), *jumlah])
+            .to_dicts()
+        ], key=lambda f: (-f["avg_capaian"], f["faskes"]))
+
+        # Poli: jumlah dari build_poli_data; tren poli itu sendiri dari semua bulan (tanpa filter Bulan/Tahun).
+        tren_poli: Dict[str, Dict[int, List[float]]] = {}
+        if acuan is not None:
+            semua_poli = build_poli_data(df_poli, df_faskes, kabupaten=kabupaten, nama_rs=nama_rs,
+                                         kelas_rs=kelas_rs, sumber=sumber)["data"]
+            for r in semua_poli:
+                ym = int(r["Bulan"][:4]) * 12 + int(r["Bulan"][5:7]) - 1
+                if acuan - 6 <= ym <= acuan:
+                    t = tren_poli.setdefault(r["Kode_Poli"], {}).setdefault(ym, [0.0, 0.0])
+                    t[0] += r["jumlah_antrean"]
+                    t[1] += r["sep_antrol"] if r["Sumber"] == "Mobile JKN" else r["sep_rjtl"]
+        top_poli = [{**p, "tren7": _tren7(tren_poli.get(p["kode_poli"], {}), acuan)} for p in poli_result["top_poli"]]
 
         # Period Label for KPI Card
         if bulan and bulan != "(All)":
@@ -1521,7 +1541,11 @@ async def get_fkrtl_antrol_stats(
             "status": "success",
             "last_update": last_update_str,
             "selected_period": period_label,
-            "kpi_capaian": round(overall_capaian, 2),
+            "kpi_capaian": overall_capaian,
+            "kpi": kpi,
+            "target": target,
+            "cabang": cabang,
+            "kepwil": kepwil,
             "total_records": filtered_antrol.height,
             "trend_per_bulan": trend_per_bulan,
             "top_faskes": top_faskes,
@@ -1543,6 +1567,8 @@ async def get_fkrtl_antrol_stats(
                 "antrol_raw_ts_sample": df_antrol["RawTimestamp"].head(5).to_list() if "RawTimestamp" in df_antrol.columns else []
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in get_fkrtl_antrol_stats: {traceback.format_exc()}")
         raise HTTPException(
@@ -3336,12 +3362,13 @@ async def get_fkrtl_kepatuhan_rme(
 FKTP_ANTROL_SPREADSHEET_ID = "1vjrWC6LxtgQojQmqP0MtXn4hsIWZCNuMJa2P0kW--Wo"
 FKTP_REF_SPREADSHEET_ID = "1vxR2JmrvFZVvO4m8VsT8Vryl5NCkonNaNya5H99gqj4"
 
-MONTH_NAMES_ID = {
+# Nama sendiri: dulu menimpa MONTH_NAMES_ID FKRTL sehingga label bulan antrol menjadi "Desember 2026 2026".
+FKTP_MONTH_NAMES_ID = {
     1: "Januari 2026", 2: "Februari 2026", 3: "Maret 2026", 4: "April 2026",
     5: "Mei 2026", 6: "Juni 2026", 7: "Juli 2026", 8: "Agustus 2026", 9: "September 2026",
     10: "Oktober 2026", 11: "November 2026", 12: "Desember 2026"
 }
-MONTH_SHORT_ID = {
+FKTP_MONTH_SHORT_ID = {
     1: "Jan 26", 2: "Feb 26", 3: "Mar 26", 4: "Apr 26",
     5: "Mei 26", 6: "Jun 26", 7: "Jul 26", 8: "Ags 26", 9: "Sep 26",
     10: "Okt 26", 11: "Nov 26", 12: "Des 26"
@@ -3457,7 +3484,7 @@ async def get_fktp_antrol_stats(
         month_option_map: Dict[str, Tuple[int, int]] = {}
         month_options: List[str] = ["(All)"]
         for ym in sorted_ym:
-            label = MONTH_NAMES_ID.get(ym[1], f"Bulan {ym[1]} {ym[0]}")
+            label = FKTP_MONTH_NAMES_ID.get(ym[1], f"Bulan {ym[1]} {ym[0]}")
             month_option_map[label] = ym
             month_options.append(label)
 
@@ -3494,8 +3521,8 @@ async def get_fktp_antrol_stats(
             ratio = round((sum_cf / sum_tot_sumber * 100), 2) if sum_tot_sumber > 0 else 0.0
 
             trend_per_bulan.append({
-                "month": MONTH_SHORT_ID.get(ym[1], f"M{ym[1]}"),
-                "month_full": MONTH_NAMES_ID.get(ym[1], f"Bulan {ym[1]} {ym[0]}"),
+                "month": FKTP_MONTH_SHORT_ID.get(ym[1], f"M{ym[1]}"),
+                "month_full": FKTP_MONTH_NAMES_ID.get(ym[1], f"Bulan {ym[1]} {ym[0]}"),
                 "avg_capaian": ratio,
                 "total_cf": int(sum_cf),
                 "total_transaksi_sumber": int(sum_tot_sumber),

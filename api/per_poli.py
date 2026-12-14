@@ -1,6 +1,7 @@
 """Canonical per_poli sheet adapter shared by chart and export endpoints."""
 from collections import defaultdict
 from datetime import datetime
+from decimal import Decimal, ROUND_HALF_UP
 import math
 import re
 
@@ -84,6 +85,13 @@ def _metadata(frame):
     return result
 
 
+def capaian_pct(num, den):
+    """Capaian % 2 desimal half-up seperti BI, dihitung dari bilangan bulat (round() float memberi 2,675 → 2,67)."""
+    if not den:
+        return 0.0
+    return float((Decimal(int(round(num))) * 100 / Decimal(int(round(den)))).quantize(Decimal("0.01"), ROUND_HALF_UP))
+
+
 def build_poli_data(df_poli, df_faskes, tahun=None, bulan=None, kabupaten=None, nama_rs=None, kelas_rs=None, sumber=None):
     """Return actual source rows and weighted poli totals; never substitute mock data."""
     result = {"top_poli": [], "poli_message": "", "poli_sources": [], "data": []}
@@ -151,22 +159,25 @@ def build_poli_data(df_poli, df_faskes, tahun=None, bulan=None, kabupaten=None, 
             numerator, sep_antrol, sep_rjtl = counts
             denominator = sep_antrol if selected_source == "Mobile JKN" else sep_rjtl
             result["data"].append({
-                "Periode": row["Periode"], "Kdppk": code, "Nama_RS": name,
+                "Periode": row["Periode"], "Bulan": row["_month"], "Kdppk": code, "Nama_RS": name,
                 "Kabupaten": kab, "Kelas_RS": meta.get("Kelas_RS", ""),
                 "Kode_Poli": row["Kode Poli"], "Nama_Poli": row["Nama Poli"], "Sumber": selected_source,
                 "jumlah_antrean": numerator, "sep_antrol": sep_antrol, "sep_rjtl": sep_rjtl,
-                "capaian_pct": round(numerator / denominator * 100, 2) if denominator else 0.0,
+                "capaian_pct": capaian_pct(numerator, denominator),
                 "last_update": row["Last Update Dashboard"],
             })
 
-    totals = defaultdict(lambda: [0.0, 0.0])
+    totals = defaultdict(lambda: [0.0, 0.0, 0.0])
     for row in result["data"]:
         total = totals[(row["Kode_Poli"], row["Nama_Poli"])]
         total[0] += row["jumlah_antrean"]
-        total[1] += row["sep_antrol"] if selected_source == "Mobile JKN" else row["sep_rjtl"]
+        total[1] += row["sep_antrol"]
+        total[2] += row["sep_rjtl"]
     result["top_poli"] = sorted([
-        {"poli": name, "kode_poli": code, "avg_capaian": round(num / den * 100, 2) if den else 0.0}
-        for (code, name), (num, den) in totals.items()
+        {"poli": name, "kode_poli": code,
+         "avg_capaian": capaian_pct(num, antrol if selected_source == "Mobile JKN" else rjtl),
+         "antrean": int(num), "sep_antrol": int(antrol), "sep_rjtl": int(rjtl)}
+        for (code, name), (num, antrol, rjtl) in totals.items()
     ], key=lambda row: (-row["avg_capaian"], row["poli"], row["kode_poli"]))
     result["data"].sort(key=lambda row: (row["Periode"], row["Kdppk"], row["Kode_Poli"]))
     result["poli_sources"] = sorted(sources)
