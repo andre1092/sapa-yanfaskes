@@ -1008,6 +1008,8 @@ def parse_date_info(val: Any):
         month_short_str = f"{month_short} {year_str[-2:]}"
         sort_key = f"{year:04d}{month:02d}"
         return year_str, month_full_str, month_short_str, sort_key, month
+    # Timestamp tak terbaca: baris dilewati (dulu None membuat seluruh endpoint antrol galat 500).
+    return None, None, None, None, None
         
 def format_timestamp_standard(ts_str: Any) -> str:
     """
@@ -1163,6 +1165,8 @@ def fetch_multiple_sheets(spreadsheet_id: str, range_names: List[str], force_ref
     return {}
 
 # --- FKRTL PEMANFAATAN ANTROL ANALYTICS ENDPOINT ---
+_GALAT_SUMBER_ANTROL = "Data antrean FKRTL belum dapat dibaca dari sumbernya. Silakan coba lagi."
+
 @app.get("/api/v1/fkrtl-antrol-stats")
 async def get_fkrtl_antrol_stats(
     tahun: Optional[str] = None,
@@ -1198,20 +1202,8 @@ async def get_fkrtl_antrol_stats(
         )
 
         if df_antrol.is_empty():
-            return {
-                "status": "no_data",
-                "message": "Tidak ada data untuk filter yang dipilih.",
-                "kpi": None, "target": target, "cabang": cabang, "kepwil": kepwil,
-                "last_update": "No data available.",
-                "selected_period": "No data available.",
-                "kpi_capaian": 0.0,
-                "trend_per_bulan": [],
-                "top_faskes": [],
-                "top_poli": poli_result["top_poli"],
-                "poli_message": poli_result["poli_message"],
-                "poli_sources": poli_result["poli_sources"],
-                "filter_options": {"tahun": [], "bulan": [], "kabupaten": [], "kelas_rs": [], "sumber": []}
-            }
+            # Sheet tidak terbaca: galat nyata supaya halaman menampilkan "Data belum tersedia", bukan "tanpa data".
+            raise HTTPException(status_code=503, detail=_GALAT_SUMBER_ANTROL)
 
         # Cabang/Kepwil untuk tooltip BI: kolom pertama apa adanya (sheet punya kolom ganda Cabang dan Kdkr).
         def _nilai_pertama(kolom: str) -> Optional[str]:
@@ -1337,20 +1329,7 @@ async def get_fkrtl_antrol_stats(
         # Check if valid timestamp data exists
         has_valid_antrol_ts = df_antrol.filter(pl.col("Tahun").is_not_null()).height > 0
         if not has_valid_antrol_ts:
-            return {
-                "status": "no_data",
-                "message": "Tidak ada data untuk filter yang dipilih.",
-                "kpi": None, "target": target, "cabang": cabang, "kepwil": kepwil,
-                "last_update": last_update_str,
-                "selected_period": "No data available.",
-                "kpi_capaian": 0.0,
-                "trend_per_bulan": [],
-                "top_faskes": [],
-                "top_poli": poli_result["top_poli"],
-                "poli_message": poli_result["poli_message"],
-                "poli_sources": poli_result["poli_sources"],
-                "filter_options": {"tahun": [], "bulan": [], "kabupaten": [], "kelas_rs": [], "sumber": []}
-            }
+            raise HTTPException(status_code=503, detail=_GALAT_SUMBER_ANTROL)
 
         # 7. Map each BulanTahun to its LATEST Timestamp in DB_LAP_ANTROL_FKRTL
         # Rows appended chronologically: later rows contain newer snapshots for each month
@@ -1463,7 +1442,7 @@ async def get_fkrtl_antrol_stats(
                 }
             }
 
-        # 13. Compute Aggregations (jumlah dan capaian seperti BI; rumus: SPEK Kim antrol-fkrtl-bi v1.1)
+        # 13. Compute Aggregations (jumlah dan capaian seperti BI)
         num_col = "_antrol_num"
         den_col = "_antrol_peserta" if (sumber == "Mobile JKN") else "_antrol_sep"
         jumlah = [pl.col("_antrol_num").sum().alias("antrean"), pl.col("_antrol_sep").sum().alias("sep_rjtl"),
@@ -1530,12 +1509,12 @@ async def get_fkrtl_antrol_stats(
 
         # Faskes: SEMUA RS yang punya data untuk filter aktif (BI tidak membatasi 15), urut capaian lalu nama.
         top_faskes = sorted([
-            {"faskes": r["Faskes"], "kode": r["Kdppk"], "kabupaten": r["Kabupaten"], **_jumlah(r),
+            {"faskes": r["Faskes"] or r["Kdppk"], "kode": r["Kdppk"], "kabupaten": r["Kabupaten"], **_jumlah(r),
              "tren7": _tren7(tren_faskes.get((r["Kdppk"],), {}), acuan)}
             for r in filtered_antrol
             .filter(pl.col("Kdppk").is_not_null() & (pl.col("Kdppk") != ""))
             .group_by("Kdppk")
-            .agg([pl.col("Faskes").last(), pl.col("Kabupaten").last(), *jumlah])
+            .agg([pl.col("Faskes").drop_nulls().last(), pl.col("Kabupaten").last(), *jumlah])
             .to_dicts()
         ], key=lambda f: (-f["avg_capaian"], f["faskes"]))
 
@@ -1588,6 +1567,8 @@ async def get_fkrtl_antrol_stats(
                 "antrol_raw_ts_sample": df_antrol["RawTimestamp"].head(5).to_list() if "RawTimestamp" in df_antrol.columns else []
             }
         }
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Error in get_fkrtl_antrol_stats: {traceback.format_exc()}")
         raise HTTPException(

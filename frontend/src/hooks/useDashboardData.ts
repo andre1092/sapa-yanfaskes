@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
 
 export interface FkrtlFilterParams {
@@ -11,6 +11,19 @@ export interface FkrtlFilterParams {
   refresh?: boolean;
 }
 
+export interface FkrtlTren { month: string; month_full: string; capaian: number }
+export interface FkrtlJumlah { antrean: number; sep_rjtl: number; sep_antrol: number }
+
+export interface FkrtlFilterOptions {
+  tahun: string[];
+  bulan: string[];
+  kabupaten: string[];
+  nama_rs: string[];
+  kelas_rs: string[];
+  sumber: string[];
+}
+
+// Respons /api/v1/fkrtl-antrol-stats untuk tampilan ikut BI. Semua tambahan bersifat aditif.
 export interface FkrtlAntrolStats {
   status: 'success' | 'no_data' | 'empty' | string;
   message?: string;
@@ -18,24 +31,24 @@ export interface FkrtlAntrolStats {
   selected_period?: string;
   kpi_capaian: number;
   total_records?: number;
+  cabang: string | null;
+  kepwil: string | null;
+  target: number;
+  kpi: ({ capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah) | null;
+  // Hanya bulan yang punya data; tampilan yang menata 12 slot Jan–Des.
   trend_per_bulan: Array<{
     month: string;
     month_full?: string;
+    bulan_ke: number;
+    tahun: string;
     avg_capaian: number;
     latest_timestamp?: string;
-  }>;
-  top_faskes: Array<{ faskes: string; avg_capaian: number }>;
-  top_poli: Array<{ poli: string; kode_poli?: string; avg_capaian: number }>;
+  } & FkrtlJumlah>;
+  top_faskes: Array<{ faskes: string; kode: string; kabupaten: string; avg_capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah>;
+  top_poli: Array<{ poli: string; kode_poli?: string; avg_capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah>;
   poli_message?: string;
   poli_sources?: string[];
-  filter_options: {
-    tahun: string[];
-    bulan: string[];
-    kabupaten: string[];
-    nama_rs: string[];
-    kelas_rs: string[];
-    sumber: string[];
-  };
+  filter_options: FkrtlFilterOptions;
 }
 
 export interface DashboardStats {
@@ -47,94 +60,57 @@ export interface DashboardStats {
   top_faskes: Array<{ Faskes: string; AvgCapaian: number }>;
 }
 
-const FALLBACK_FKRTL_DATA: FkrtlAntrolStats = {
-  status: 'unavailable',
-  message: 'Sumber data tidak dapat dihubungi. Silakan coba kembali.',
-  last_update: '09/28/2026 02:18:15',
-  selected_period: 'September 2026',
-  kpi_capaian: 73.04,
-  total_records: 2103,
-  trend_per_bulan: [
-    { month: 'Jan 26', month_full: 'Januari 2026', avg_capaian: 78.66, latest_timestamp: '01/31/2026 23:59:59' },
-    { month: 'Feb 26', month_full: 'Februari 2026', avg_capaian: 73.64, latest_timestamp: '02/28/2026 23:59:59' },
-    { month: 'Mar 26', month_full: 'Maret 2026', avg_capaian: 74.19, latest_timestamp: '03/31/2026 23:59:59' },
-    { month: 'Apr 26', month_full: 'April 2026', avg_capaian: 71.55, latest_timestamp: '04/30/2026 23:59:59' },
-    { month: 'Mei 26', month_full: 'Mei 2026', avg_capaian: 75.32, latest_timestamp: '05/31/2026 23:59:59' },
-    { month: 'Jun 26', month_full: 'Juni 2026', avg_capaian: 69.88, latest_timestamp: '06/30/2026 23:59:59' },
-    { month: 'Jul 26', month_full: 'Juli 2026', avg_capaian: 77.41, latest_timestamp: '07/31/2026 23:59:59' },
-    { month: 'Agu 26', month_full: 'Agustus 2026', avg_capaian: 76.12, latest_timestamp: '08/31/2026 23:59:59' },
-    { month: 'Sep 26', month_full: 'September 2026', avg_capaian: 80.18, latest_timestamp: '09/28/2026 02:18:15' },
-  ],
-  top_faskes: [
-    { faskes: 'RS Siloam Jember', avg_capaian: 89.4 },
-    { faskes: 'RS Baladhika Husada', avg_capaian: 86.2 },
-    { faskes: 'RS Kaliwates', avg_capaian: 84.1 },
-    { faskes: 'RS Jember Klinik', avg_capaian: 82.5 },
-    { faskes: 'RS Citra Husada', avg_capaian: 81.3 },
-    { faskes: 'RS Paru Jember', avg_capaian: 79.8 },
-    { faskes: 'RS Bina Sehat', avg_capaian: 78.5 },
-    { faskes: 'RSUD Balung', avg_capaian: 76.2 },
-    { faskes: 'RSUD Dr. Soebandi', avg_capaian: 72.9 },
-    { faskes: 'RSUD Kalisat', avg_capaian: 71.4 },
-    { faskes: 'RS Bhayangkara Lumajang', avg_capaian: 68.7 },
-    { faskes: 'RSU Srikandi IBI', avg_capaian: 66.3 },
-    { faskes: 'RS Djatiroto', avg_capaian: 65.1 },
-    { faskes: 'RSU Unmuh Jember', avg_capaian: 63.8 },
-    { faskes: 'RS Utama Husada', avg_capaian: 61.2 },
-  ],
-  top_poli: [],
-  poli_message: 'Data poli belum dapat dimuat dari spreadsheet. Silakan coba sinkronkan kembali.',
-  poli_sources: [],
-  filter_options: {
-    tahun: ['(All)', '2026'],
-    bulan: ['(All)', 'September 2026', 'Agustus 2026', 'Juli 2026', 'Juni 2026', 'Mei 2026', 'April 2026', 'Maret 2026', 'Februari 2026', 'Januari 2026'],
-    kabupaten: ['(All)', 'KAB. JEMBER', 'KAB. LUMAJANG', 'KAB. BONDOWOSO', 'KAB. BANYUWANGI'],
-    nama_rs: ['(All)', 'RSUD Dr. Soebandi', 'RS Baladhika Husada', 'RS Siloam Jember', 'RS Jember Klinik', 'RS Bina Sehat', 'RS Citra Husada', 'RS Kaliwates', 'RS Paru Jember', 'RSUD Balung', 'RSUD Kalisat', 'RS Bhayangkara Lumajang', 'RSU Srikandi IBI', 'RS Djatiroto', 'RSU Unmuh Jember', 'RS Utama Husada'],
-    kelas_rs: ['(All)', 'Kelas B', 'Kelas C', 'Kelas D'],
-    sumber: ['All Sumber', 'Mobile JKN'],
-  },
-};
+const jumlahKosong = (x: Partial<FkrtlJumlah>) => ({ antrean: x.antrean ?? 0, sep_rjtl: x.sep_rjtl ?? 0, sep_antrol: x.sep_antrol ?? 0 });
+const arr = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
 
 export const useFkrtlAntrolData = (filters: FkrtlFilterParams = {}, enabled: boolean = true) => {
   return useQuery<FkrtlAntrolStats, Error>({
     queryKey: ['fkrtl-antrol-stats', filters],
     queryFn: async () => {
-      try {
-        const response = await apiClient.get<FkrtlAntrolStats>('/api/v1/fkrtl-antrol-stats', {
-          params: {
-            tahun: filters.tahun,
-            bulan: filters.bulan,
-            kabupaten: filters.kabupaten,
-            nama_rs: filters.nama_rs,
-            kelas_rs: filters.kelas_rs,
-            sumber: filters.sumber,
-            refresh: filters.refresh,
-          },
-          timeout: 15000,
-        });
-        if (response.data && (response.data.status === 'success' || response.data.status === 'no_data') && Number.isFinite(response.data.kpi_capaian)) {
-          return {
-            ...FALLBACK_FKRTL_DATA,
-            ...response.data,
-            trend_per_bulan: Array.isArray(response.data.trend_per_bulan) ? response.data.trend_per_bulan : [],
-            top_faskes: Array.isArray(response.data.top_faskes) ? response.data.top_faskes : [],
-            top_poli: Array.isArray(response.data.top_poli) ? response.data.top_poli : [],
-            poli_message: response.data.poli_message || (response.data.top_poli?.length ? undefined : FALLBACK_FKRTL_DATA.poli_message),
-            poli_sources: response.data.poli_sources || [],
-            filter_options: response.data.filter_options || FALLBACK_FKRTL_DATA.filter_options,
-          };
-        }
-        return FALLBACK_FKRTL_DATA;
-      } catch (err) {
-        console.warn('Backend API request encountered an issue; activating fast fail-safe dataset fallback:', err);
-        return FALLBACK_FKRTL_DATA;
-      }
+      // Gagal berarti galat nyata: tidak ada angka atau opsi cadangan.
+      const response = await apiClient.get<FkrtlAntrolStats>('/api/v1/fkrtl-antrol-stats', {
+        params: {
+          tahun: filters.tahun,
+          bulan: filters.bulan,
+          kabupaten: filters.kabupaten,
+          nama_rs: filters.nama_rs,
+          kelas_rs: filters.kelas_rs,
+          sumber: filters.sumber,
+          refresh: filters.refresh,
+        },
+        timeout: 15000,
+      });
+      const d = response.data;
+      if (!d || (d.status !== 'success' && d.status !== 'no_data')) throw new Error(d?.message || 'Sumber data antrean online FKRTL tidak tersedia.');
+      return {
+        ...d,
+        cabang: d.cabang ?? null,
+        kepwil: d.kepwil ?? null,
+        kpi: d.kpi ? { ...d.kpi, ...jumlahKosong(d.kpi), tren7: arr(d.kpi.tren7) } : null,
+        trend_per_bulan: arr(d.trend_per_bulan),
+        top_faskes: arr(d.top_faskes).map((f) => ({ ...f, tren7: arr(f.tren7) })),
+        top_poli: arr(d.top_poli).map((p) => ({ ...p, tren7: arr(p.tren7) })),
+        poli_sources: arr(d.poli_sources),
+      };
     },
     enabled: enabled,
     staleTime: 3 * 60 * 1000,
     gcTime: 10 * 60 * 1000,
     retry: 1,
+    // Filter diganti: data lama tetap tampil (diredupkan) sampai data baru tiba.
+    placeholderData: keepPreviousData,
   });
+};
+
+/** Opsi filter dari respons sukses terakhir di sesi ini (dipakai saat permintaan gagal). */
+export const useOpsiFkrtlTerakhir = (): FkrtlFilterOptions | undefined => {
+  const qc = useQueryClient();
+  const terbaru = qc
+    .getQueryCache()
+    .findAll({ queryKey: ['fkrtl-antrol-stats'] })
+    .filter((q) => q.state.data)
+    .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)[0];
+  return (terbaru?.state.data as FkrtlAntrolStats | undefined)?.filter_options;
 };
 
 export interface FktpFilterParams {

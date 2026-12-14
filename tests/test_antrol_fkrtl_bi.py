@@ -1,4 +1,4 @@
-"""/api/v1/fkrtl-antrol-stats untuk tampilan ikut BI (SPEK Kim v1.1): jumlah, tren7, semua RS, cabang/kepwil."""
+"""/api/v1/fkrtl-antrol-stats untuk tampilan ikut BI: jumlah, tren7, semua RS, cabang/kepwil."""
 import asyncio
 import importlib
 import sys
@@ -58,13 +58,13 @@ POLI = [_poli(RS_A[0], "SAR", "SARAF", "2026-10", 30, 40, 45), _poli(RS_A[0], "S
         _poli(RS_A[0], "SAR", "SARAF", "2026-12", 36, 41, 50), _poli(RS_B[0], "INT", "PENYAKIT DALAM", "2026-12", 10, 20, 25)]
 
 
-def _panggil(monkeypatch, lap=None, poli=POLI, **filter_):
+def _panggil(monkeypatch, lap=None, poli=POLI, sheets=None, **filter_):
     for name in ("AUTH0_DOMAIN", "SAPA_DEV_AUTH_BYPASS", "VERCEL_ENV", "SCIM_BEARER_TOKEN", "SMTP_HOST"):
         monkeypatch.delenv(name, raising=False)
     sys.modules.pop("index", None)
     api = importlib.import_module("index")
-    data = {"DB_FASKES": _faskes(), "DB_LAP_ANTROL_FKRTL": pl.DataFrame(lap or _lap_rows()),
-            "per_poli": pl.DataFrame(poli)}
+    data = sheets if sheets is not None else {
+        "DB_FASKES": _faskes(), "DB_LAP_ANTROL_FKRTL": pl.DataFrame(lap or _lap_rows()), "per_poli": pl.DataFrame(poli)}
     monkeypatch.setattr(api, "fetch_multiple_sheets", lambda *a, **k: data)
     args = {"tahun": "2026", "bulan": "(All)", "kabupaten": "(All)", "nama_rs": "(All)", "kelas_rs": None,
             "sumber": "Mobile JKN", "refresh": False, **filter_}
@@ -151,3 +151,19 @@ def test_tanpa_data_kpi_kosong_dan_pesan_indonesia(monkeypatch):
     r = _panggil(monkeypatch, bulan="Desember 2026", kabupaten="Bondowoso")
     assert r["status"] == "no_data" and r["kpi"] is None and r["top_faskes"] == []
     assert r["message"] == "Tidak ada data untuk filter yang dipilih."
+
+
+def test_nama_faskes_kosong_memakai_kode_tanpa_galat(monkeypatch):
+    kosong = {**_lap("12/10/2026 0:35:53", ("0199R001", "X"), 50, 100, 110), "Faskes": None}
+    lain = _lap("12/10/2026 0:35:53", ("0199R002", "RS LAIN"), 50, 100, 110)
+    r = _panggil(monkeypatch, lap=_lap_rows([kosong, lain]), bulan="Desember 2026")
+    assert {f["kode"]: f["faskes"] for f in r["top_faskes"]}["0199R001"] == "0199R001"
+
+
+@pytest.mark.parametrize("sheets", [{}, {"DB_FASKES": _faskes(), "per_poli": pl.DataFrame(POLI),
+                                         "DB_LAP_ANTROL_FKRTL": pl.DataFrame([_lap("bukan tanggal", RS_A, 1, 2, 3)])}])
+def test_sumber_tidak_terbaca_adalah_galat_bukan_tanpa_data(monkeypatch, sheets):
+    from fastapi import HTTPException
+    with pytest.raises(HTTPException) as e:
+        _panggil(monkeypatch, sheets=sheets)
+    assert e.value.status_code == 503
