@@ -95,3 +95,32 @@ export function cocokBulanTahun(teksFilter: string | null | undefined, bulanKe: 
 export function teksStatusFilter(p: { jumlahFaskes: number; periode: string; sumber: string; namaRs?: string }): string {
   return `Menampilkan ${p.jumlahFaskes} faskes, ${p.periode}, ${p.sumber}${p.namaRs && p.namaRs !== '(All)' ? `, ${p.namaRs}` : ''}.`;
 }
+
+export type StatusBaris = 'normal' | 'terpilih' | 'abu';
+
+/** Nama RS terpilih di filter, atau null bila (All)/kosong. */
+export const rsTerpilih = (namaRs: string | null | undefined): string | null => (namaRs && namaRs !== '(All)' ? namaRs : null);
+
+/**
+ * Status baris Faskes. Tanpa pilihan semua normal; RS terpilih bertanda terpilih, RS lain abu.
+ * Bila RS terpilih tidak ada di daftar lengkap, tidak ada yang diabukan.
+ */
+export function statusBarisFaskes(namaRsBaris: string | null | undefined, terpilih: string | null | undefined, daftar: Array<{ nama_rs?: string | null }>): StatusBaris {
+  const t = rsTerpilih(terpilih);
+  if (!t || !daftar.some((d) => d.nama_rs === t)) return 'normal';
+  return namaRsBaris === t ? 'terpilih' : 'abu';
+}
+
+/** Nilai baru filter Nama Faskes setelah baris diklik: klik lagi membatalkan; baris tanpa nama_rs tidak bisa dipilih (null = abaikan). */
+export function nilaiKlikRs(namaRsBaris: string | null | undefined, terpilih: string | null | undefined): string | null {
+  if (!namaRsBaris) return null;
+  return namaRsBaris === rsTerpilih(terpilih) ? '(All)' : namaRsBaris;
+}
+
+/**
+ * Klik di area kosong daftar hanya sah bila tombol ditekan dan dilepas di area kosong itu sendiri (bukan seret dari baris)
+ * dan bukan di jalur scrollbar (offset di luar area isi).
+ */
+export function klikKosongSah(p: { turunDiKosong: boolean; klikDiKosong: boolean; offsetX: number; offsetY: number; clientWidth: number; clientHeight: number }): boolean {
+  return p.turunDiKosong && p.klikDiKosong && p.offsetX <= p.clientWidth && p.offsetY <= p.clientHeight;
+}

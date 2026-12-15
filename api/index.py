@@ -1527,12 +1527,12 @@ async def get_fkrtl_antrol_stats(
 
         # Faskes: SEMUA RS yang punya data untuk filter aktif (BI tidak membatasi 15), urut capaian lalu nama.
         top_faskes = sorted([
-            {"faskes": r["Faskes"] or r["Kdppk"], "kode": r["Kdppk"], "kabupaten": r["Kabupaten"], **_jumlah(r),
+            {"faskes": r["Faskes"] or r["Kdppk"], "kode": r["Kdppk"], "kabupaten": r["Kabupaten"], "nama_rs": r["Nama_RS"], **_jumlah(r),
              "tren7": _tren7(tren_faskes.get((r["Kdppk"],), {}), acuan)}
             for r in filtered_antrol
             .filter(pl.col("Kdppk").is_not_null() & (pl.col("Kdppk") != ""))
             .group_by("Kdppk")
-            .agg([pl.col("Faskes").drop_nulls().last(), pl.col("Kabupaten").last(), *jumlah])
+            .agg([pl.col("Faskes").drop_nulls().last(), pl.col("Kabupaten").last(), pl.col("Nama_RS").drop_nulls().last(), *jumlah])
             .to_dicts()
         ], key=lambda f: (-f["avg_capaian"], f["faskes"]))
 

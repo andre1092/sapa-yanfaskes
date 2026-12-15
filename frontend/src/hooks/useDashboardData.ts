@@ -44,7 +44,7 @@ export interface FkrtlAntrolStats {
     avg_capaian: number;
     latest_timestamp?: string;
   } & FkrtlJumlah>;
-  top_faskes: Array<{ faskes: string; kode: string; kabupaten: string; avg_capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah>;
+  top_faskes: Array<{ faskes: string; kode: string; kabupaten: string; nama_rs?: string | null; avg_capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah>;
   top_poli: Array<{ poli: string; kode_poli?: string; avg_capaian: number; tren7: FkrtlTren[] } & FkrtlJumlah>;
   poli_message?: string;
   poli_sources?: string[];

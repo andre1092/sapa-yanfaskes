@@ -1,12 +1,12 @@
 /* /antrolfkrtl: tampilan ikut BI "5. Pemanfaatan Antrean Online FKRTL". */
 .sapa-page.af-page, .af-tip {
   --af-bi: #4f79a7; --af-bi-lbl: #2f5d8f; --af-target: #111827; --af-muda: #f3faf9; --af-daftar: #f5f5f5; --af-lu: #c62828;
-  --af-row: #eef3f8; --af-grid: #d5dbe4; --af-skel: #e3e8ef;
+  --af-row: #eef3f8; --af-grid: #d5dbe4; --af-skel: #e3e8ef; --af-abu: #c3cad3; --af-abu-tx: #374151;
   --af-ring: var(--focus-ring, #673ab7);
 }
 .dark .sapa-page.af-page, .dark .af-tip {
   --af-bi-lbl: #9cc0ea; --af-target: #e5e7eb; --af-muda: #14233a; --af-daftar: #161f3d; --af-lu: #ff8a80;
-  --af-row: #1c2650; --af-grid: #2c3654; --af-skel: #2c3654;
+  --af-row: #1c2650; --af-grid: #2c3654; --af-skel: #2c3654; --af-abu: #3a4560; --af-abu-tx: #c3cad8;
 }
 .sapa-page.af-page { container: af / inline-size; max-width: 1600px; margin-inline: auto; padding: 0; } /* jarak tepi dari .berry-workspace */
 
@@ -75,6 +75,12 @@
 .af-isi { position: absolute; left: 0; top: 0; bottom: 0; background: var(--af-bi); display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 600; font-size: 11px; font-variant-numeric: tabular-nums; }
 .af-isi.af-luar span { position: absolute; left: calc(100% + 6px); color: var(--text-main); white-space: nowrap; }
 .af-baris:hover .af-isi, .af-baris:focus-visible .af-isi { outline: 1.5px solid var(--text-main); }
+/* klik batang RS menyaring halaman */
+.af-baris[data-bisa="1"] { cursor: pointer; }
+.af-baris[data-status="terpilih"] { background: var(--af-row); box-shadow: inset 3px 0 0 var(--af-ring); font-weight: 600; }
+.af-baris[data-status="abu"] .af-nm { color: var(--text-muted); }
+.af-baris[data-status="abu"] .af-isi { background: var(--af-abu); color: var(--af-abu-tx); }
+.af-petunjuk { font-size: 12px; color: var(--text-muted); }
 .af-urut { all: unset; cursor: pointer; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 6px; color: var(--text-muted); margin: -6px -6px -6px 0; }
 .af-urut:hover { background: var(--af-row); }
 .af-urut:focus-visible { outline: 2px solid var(--af-ring); outline-offset: -2px; }
@@ -138,6 +144,8 @@
 @media (forced-colors: active) {
   .af-isi, .af-kpi-kepala { forced-color-adjust: none; background: CanvasText; color: Canvas; }
   .af-isi.af-luar span { color: CanvasText; }
+  .af-baris[data-status="abu"] { opacity: .6; }
+  .af-baris[data-status="terpilih"] { outline: 2px solid Highlight; outline-offset: -2px; }
   .af-bar { forced-color-adjust: none; fill: CanvasText; }
   .af-seg { stroke: CanvasText; }
   .af-lbl-tren { fill: CanvasText; stroke: Canvas; }

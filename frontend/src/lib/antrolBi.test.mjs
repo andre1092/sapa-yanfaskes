@@ -106,3 +106,26 @@ test('posisi cadangan: ruang terlalu sempit (HP mendatar) kembali dijepit utuh d
   assert.equal(p.maxH, undefined);
   assert.ok(p.top >= 8 && p.top + 110 <= 340 - 8);
 });
+
+test('status baris Faskes dan keputusan klik RS', () => {
+  const daftar = [{ nama_rs: 'RS A' }, { nama_rs: 'RS B' }, { nama_rs: null }];
+  assert.equal(L.statusBarisFaskes('RS A', '(All)', daftar), 'normal');
+  assert.equal(L.statusBarisFaskes('RS B', undefined, daftar), 'normal');
+  assert.equal(L.statusBarisFaskes('RS A', 'RS A', daftar), 'terpilih');
+  assert.equal(L.statusBarisFaskes('RS B', 'RS A', daftar), 'abu');
+  assert.equal(L.statusBarisFaskes(null, 'RS A', daftar), 'abu');
+  assert.equal(L.statusBarisFaskes('RS B', 'RS Z', daftar), 'normal'); // terpilih tak ada di daftar: tak ada yang diabukan
+  assert.equal(L.nilaiKlikRs('RS A', '(All)'), 'RS A');
+  assert.equal(L.nilaiKlikRs('RS A', 'RS A'), '(All)');
+  assert.equal(L.nilaiKlikRs('RS B', 'RS A'), 'RS B');
+  assert.equal(L.nilaiKlikRs(null, 'RS A'), null);
+});
+
+test('klik area kosong: bukan seret dari baris dan bukan scrollbar', () => {
+  const dasar = { turunDiKosong: true, klikDiKosong: true, offsetX: 100, offsetY: 50, clientWidth: 400, clientHeight: 300 };
+  assert.equal(L.klikKosongSah(dasar), true);
+  assert.equal(L.klikKosongSah({ ...dasar, turunDiKosong: false }), false);
+  assert.equal(L.klikKosongSah({ ...dasar, klikDiKosong: false }), false);
+  assert.equal(L.klikKosongSah({ ...dasar, offsetX: 410 }), false);
+  assert.equal(L.klikKosongSah({ ...dasar, offsetY: 305 }), false);
+});
