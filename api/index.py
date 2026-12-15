@@ -433,13 +433,19 @@ def require_viewer_fktp(request: Request):
     return claims
 
 
-def require_fkrtl_export(request: Request):
-    """Unduhan data FKRTL: Admin ke atas, atau Petugas RS."""
+def require_fkrtl_export(request: Request) -> dict:
+    """Unduhan data FKRTL: Admin ke atas (semua RS), atau Petugas RS yang dikunci ke kode PPK akunnya (gagal tertutup)."""
     claims = require_auth(request)
-    if role_rank(claims) < ROLE_RANK["admin"] and not petugas_rs_saja(claims):
+    petugas = petugas_rs_saja(claims)
+    if role_rank(claims) < ROLE_RANK["admin"] and not petugas:
         _forbid(request, "admin atau Petugas RS")
     _cek_wajib_ganti_sandi(request, claims)
-    return claims
+    if not petugas:
+        return {"claims": claims, "kode": None}
+    kode = (_status_petugas(claims).get("kode_ppk") or "").strip().upper()
+    if not _RE_SKD_KODE.fullmatch(kode):
+        raise HTTPException(status_code=403, detail=_SK_TANPA_RS, headers=_NO_STORE)
+    return {"claims": claims, "kode": kode}
 
 
 def require_signed_in(request: Request):
@@ -1578,12 +1584,6 @@ async def get_fkrtl_antrol_stats(
                 "kelas_rs": available_kelas,
                 "sumber": available_sumber
             },
-            "debug": {
-                "poli_columns": df_poli.columns,
-                "poli_raw_ts_sample": df_poli["RawTimestamp"].head(5).to_list() if "RawTimestamp" in df_poli.columns else [],
-                "target_raw_ts": latest_ts_by_month.get(bulan) if bulan and bulan != "(All)" else all_latest_ts,
-                "antrol_raw_ts_sample": df_antrol["RawTimestamp"].head(5).to_list() if "RawTimestamp" in df_antrol.columns else []
-            }
         }
     except HTTPException:
         raise
@@ -1617,6 +1617,8 @@ async def export_fkrtl_data(
     user=Depends(require_fkrtl_export)
 ):
 
+    # Petugas RS: unduhan detail per poli hanya RS akunnya (nama_rs diabaikan); nilai per faskes tetap semua RS, sama dengan halaman.
+    kode_rs = (user or {}).get("kode")
     try:
         ranges = [
             "DB_FASKES!A:Z",
@@ -1631,9 +1633,10 @@ async def export_fkrtl_data(
         if type == "poli":
             result = build_poli_data(
                 df_poli, df_faskes, tahun=tahun, bulan=bulan, kabupaten=kabupaten,
-                nama_rs=nama_rs, kelas_rs=kelas_rs, sumber=sumber,
+                nama_rs=None if kode_rs else nama_rs, kelas_rs=kelas_rs, sumber=sumber,
             )
-            return {"status": "success", "data": result["data"],
+            data = [r for r in result["data"] if r.get("Kdppk") == kode_rs] if kode_rs else result["data"]
+            return {"status": "success", "data": data,
                     "message": result["poli_message"]}
 
         if df_antrol.is_empty():

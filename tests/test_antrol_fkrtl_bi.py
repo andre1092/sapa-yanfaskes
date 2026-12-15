@@ -212,3 +212,35 @@ def test_faskes_membawa_nama_rs_untuk_filter_klik(monkeypatch):
     assert set(nama.values()) <= set(r["filter_options"]["nama_rs"])
     pilih = _panggil(monkeypatch, bulan="Desember 2026", nama_rs=RS_B[1])
     assert [f["kode"] for f in pilih["top_faskes"]] == [RS_B[0]] and pilih["kpi"]["antrean"] == 107
+
+
+def _ekspor(monkeypatch, type_, user, **filter_):
+    for name in ("AUTH0_DOMAIN", "SAPA_DEV_AUTH_BYPASS", "VERCEL_ENV", "SCIM_BEARER_TOKEN", "SMTP_HOST"):
+        monkeypatch.delenv(name, raising=False)
+    sys.modules.pop("index", None)
+    api = importlib.import_module("index")
+    data = {"DB_FASKES": _faskes(), "DB_LAP_ANTROL_FKRTL": pl.DataFrame(_lap_rows()), "per_poli": pl.DataFrame(POLI)}
+    monkeypatch.setattr(api, "fetch_multiple_sheets", lambda *a, **k: data)
+    args = {"tahun": "2026", "bulan": "Desember 2026", "kabupaten": "(All)", "kelas_rs": None, "nama_rs": "(All)",
+            "sumber": "Mobile JKN", **filter_}
+    return asyncio.run(api.export_fkrtl_data(type=type_, **args, user=user))["data"]
+
+
+def test_ekspor_faskes_akun_rs_tetap_nilai_semua_rs(monkeypatch):
+    # Nilai per faskes boleh dilihat semua RS (sama dengan halaman); hanya detail per poli yang dikunci.
+    assert len(_ekspor(monkeypatch, "faskes", {"kode": RS_B[0]})) == 2
+
+
+@pytest.mark.parametrize("nama_rs", ["(All)", RS_A[1]])
+def test_ekspor_poli_akun_rs_hanya_rs_sendiri(monkeypatch, nama_rs):
+    data = _ekspor(monkeypatch, "poli", {"kode": RS_B[0]}, nama_rs=nama_rs)
+    assert data and {r["Kdppk"] for r in data} == {RS_B[0]}
+
+
+def test_ekspor_admin_tetap_semua_rs(monkeypatch):
+    data = _ekspor(monkeypatch, "faskes", {"kode": None})
+    assert len(data) == 2
+
+
+def test_statistik_antrol_tanpa_blok_debug(monkeypatch):
+    assert "debug" not in _panggil(monkeypatch)
