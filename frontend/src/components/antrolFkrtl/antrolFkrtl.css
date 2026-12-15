@@ -77,7 +77,8 @@
 .af-baris:hover .af-isi, .af-baris:focus-visible .af-isi { outline: 1.5px solid var(--text-main); }
 /* klik batang RS menyaring halaman */
 .af-baris[data-bisa="1"] { cursor: pointer; }
-.af-baris[data-status="terpilih"] { background: var(--af-row); box-shadow: inset 3px 0 0 var(--af-ring); font-weight: 600; }
+.af-baris[data-status="terpilih"] { background: var(--af-row); font-weight: 600; }
+.af-baris[data-status="terpilih"] .af-isi { outline: 2px solid var(--text-main); outline-offset: 1px; } /* kotak gelap pada batang, seperti BI */
 .af-baris[data-status="abu"] .af-nm { color: var(--text-muted); }
 .af-baris[data-status="abu"] .af-isi { background: var(--af-abu); color: var(--af-abu-tx); }
 .af-petunjuk { font-size: 12px; color: var(--text-muted); }
@@ -130,6 +131,7 @@
 }
 @container af (width < 760px) { .af-fwrap { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container af (width < 640px) {
+  .af-kepala { flex-wrap: wrap; } .af-petunjuk { flex-basis: 100%; }
   .af-pita h1 { font-size: 18px; }
   .af-kiri { display: flex; align-items: stretch; } /* jangan warisi align-items: start dari blok < 960 */
   .af-fwrap { display: block; }

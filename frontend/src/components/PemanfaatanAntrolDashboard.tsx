@@ -285,7 +285,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
           <div className="af-bawah">
             <section className={`af-panel${muatFaskes ? ' af-redup' : ''}`} aria-labelledby="af-h-fk" aria-busy={muatFaskes || undefined}
               onKeyDown={(e) => { if (e.key === 'Escape' && !e.repeat && !tt.tip && pilihRs) handleFilterChange('nama_rs', '(All)'); }}>
-              <div className="af-kepala"><h2 id="af-h-fk">Faskes</h2>{muatFaskes && <span className="af-memuat">Memuat…</span>}<span id="af-petunjuk-fk" className="af-petunjuk">{pilihRs ? 'Klik lagi untuk batal, RS lain untuk pindah' : 'Klik batang untuk menyaring'}</span></div>
+              <div className="af-kepala"><h2 id="af-h-fk">Faskes</h2>{muatFaskes && <span className="af-memuat">Memuat…</span>}<span id="af-petunjuk-fk" className="af-petunjuk">{pilihRs ? 'Pilih lagi untuk batal, atau RS lain untuk pindah' : 'Pilih batang untuk menyaring'}</span></div>
               <div className="af-daftar">{galatFaskes ? galatIsi(true) : pilihRs && !dataLengkap && !galat ? skel(260) : isiDaftar(daftarFaskes.length > 0, <DaftarBatang baris={barisFaskes} label="Capaian per faskes" garis tt={tt} petunjukId="af-petunjuk-fk"
                 onKosong={pilihRs ? () => handleFilterChange('nama_rs', '(All)') : undefined} />)}</div>
             </section>
