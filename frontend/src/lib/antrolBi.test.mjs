@@ -129,3 +129,8 @@ test('klik area kosong: bukan seret dari baris dan bukan scrollbar', () => {
   assert.equal(L.klikKosongSah({ ...dasar, offsetX: 410 }), false);
   assert.equal(L.klikKosongSah({ ...dasar, offsetY: 305 }), false);
 });
+
+test('nilaiKlikRs: baris bernama "(All)" (cadangan tanpa kolom nama RS) tidak bisa dipilih', () => {
+  assert.equal(L.nilaiKlikRs('(All)', null), null);
+  assert.equal(L.nilaiKlikRs('(All)', 'RS A'), null);
+});

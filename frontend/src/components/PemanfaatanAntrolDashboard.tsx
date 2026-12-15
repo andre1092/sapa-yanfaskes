@@ -165,7 +165,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   const barisFaskes: BarisBatang[] = daftarFaskes.map((f) => ({
     kunci: f.kode || f.faskes, nama: f.faskes, capaian: f.avg_capaian, namaTip: f.faskes,
     status: statusBarisFaskes(f.nama_rs, pilihRs, daftarFaskes),
-    onPilih: f.nama_rs ? () => { const v = nilaiKlikRs(f.nama_rs, pilihRs); if (v) handleFilterChange('nama_rs', v); } : undefined,
+    onPilih: rsTerpilih(f.nama_rs) ? () => { const v = nilaiKlikRs(f.nama_rs, pilihRs); if (v) handleFilterChange('nama_rs', v); } : undefined,
     isiTip: () => (
       <IsiTip baris={[['Faskes', f.faskes], ...(f.kabupaten ? [['Kabupaten', f.kabupaten] as [string, string]] : []), ...kepala, ...jumlahBaris(f), ['Capaian', persenId(f.avg_capaian)]]}>
         <GrafikMini judul="Tren Capaian 6 Bulan Terakhir" titik={mini(f.tren7)} />

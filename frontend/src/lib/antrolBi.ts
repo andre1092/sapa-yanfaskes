@@ -113,7 +113,7 @@ export function statusBarisFaskes(namaRsBaris: string | null | undefined, terpil
 
 /** Nilai baru filter Nama Faskes setelah baris diklik: klik lagi membatalkan; baris tanpa nama_rs tidak bisa dipilih (null = abaikan). */
 export function nilaiKlikRs(namaRsBaris: string | null | undefined, terpilih: string | null | undefined): string | null {
-  if (!namaRsBaris) return null;
+  if (!rsTerpilih(namaRsBaris)) return null;
   return namaRsBaris === rsTerpilih(terpilih) ? '(All)' : namaRsBaris;
 }
 
