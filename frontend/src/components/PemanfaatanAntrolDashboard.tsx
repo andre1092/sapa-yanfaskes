@@ -6,7 +6,7 @@ import type { FkrtlAntrolStats, FkrtlFilterParams, FkrtlTren } from '../hooks/us
 import { apiClient } from '../lib/apiClient';
 import { exportToCSV, exportToExcel, exportToJPEG } from '../utils/exportUtils';
 import { targetSumber } from '../lib/antrolJpeg';
-import { angkaId, lastUpdateIso, persenId, slotBulan, teksStatusFilter } from '../lib/antrolBi';
+import { angkaId, lastUpdateIso, nilaiKlikRs, persenId, rsTerpilih, slotBulan, statusBarisFaskes, teksStatusFilter } from '../lib/antrolBi';
 import { useAuthStore } from '../store/authStore';
 import { bolehMelakukan } from '../lib/izinPeran';
 import { IsiTip, LapisanTooltip } from './antrolFkrtl/Tooltip';
@@ -47,6 +47,9 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   const tt = useTooltip();
 
   const { data, isError, isFetching, isPlaceholderData, refetch } = useFkrtlAntrolData(filters, true);
+  // Daftar Faskes tetap lengkap saat satu RS dipilih: query kedua dengan filter sama kecuali Nama Faskes (kunci sama dengan
+  // query utama bila belum ada pilihan, jadi tidak ada permintaan tambahan).
+  const { data: dataLengkap, isError: lengkapGalat, isPlaceholderData: lengkapPlaceholder, refetch: refetchLengkap } = useFkrtlAntrolData({ ...filters, nama_rs: '(All)' }, true);
   const opsiTerakhir = useOpsiFkrtlTerakhir();
 
   const handleDownload = async (type: 'faskes' | 'poli', format: 'csv' | 'xlsx' | 'jpeg') => {
@@ -107,6 +110,12 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   const faskes = tak?.top_faskes ?? [];
   const poli = tak?.top_poli ?? [];
   const kosongSemua = !!tak && trend.length === 0 && faskes.length === 0 && poli.length === 0;
+  const pilihRs = rsTerpilih(filters.nama_rs);
+  // Dengan pilihan RS, daftar Faskes hanya dari query lengkap (jangan diam-diam jatuh ke daftar tersaring 1 RS).
+  const daftarFaskes = dataLengkap?.top_faskes ?? (pilihRs ? [] : faskes);
+  const galatFaskes = !!pilihRs && !dataLengkap && lengkapGalat;
+  const muatFaskes = memuat || (!!pilihRs && (lengkapPlaceholder || (!dataLengkap && !lengkapGalat)));
+  const ulangi = () => { document.getElementById('af-h-filt')?.focus(); refetch(); if (pilihRs) refetchLengkap(); };
 
   // Label, subjudul, dan status mengikuti filter data yang sedang tampil (bukan filter baru selama data lama masih dipajang).
   const fd = tak?.filters ?? filters;
@@ -129,7 +138,9 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   // #status-filter: satu-satunya pengumuman perubahan data.
   const teksStatus = galat
     ? 'Data belum tersedia.'
-    : awal || memuat
+    : galatFaskes
+      ? 'Daftar faskes belum tersedia.'
+      : awal || muatFaskes
       ? 'Memuat data…'
       : kosongSemua
         ? TEKS_KOSONG
@@ -151,8 +162,10 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
     ...(tak?.kepwil ? [['Kepwil', tak.kepwil] as [string, string]] : []),
   ];
 
-  const barisFaskes: BarisBatang[] = faskes.map((f) => ({
+  const barisFaskes: BarisBatang[] = daftarFaskes.map((f) => ({
     kunci: f.kode || f.faskes, nama: f.faskes, capaian: f.avg_capaian, namaTip: f.faskes,
+    status: statusBarisFaskes(f.nama_rs, pilihRs, daftarFaskes),
+    onPilih: rsTerpilih(f.nama_rs) ? () => { const v = nilaiKlikRs(f.nama_rs, pilihRs); if (v) handleFilterChange('nama_rs', v); } : undefined,
     isiTip: () => (
       <IsiTip baris={[['Faskes', f.faskes], ...(f.kabupaten ? [['Kabupaten', f.kabupaten] as [string, string]] : []), ...kepala, ...jumlahBaris(f), ['Capaian', persenId(f.avg_capaian)]]}>
         <GrafikMini judul="Tren Capaian 6 Bulan Terakhir" titik={mini(f.tren7)} />
@@ -178,7 +191,7 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
   const galatIsi = (dgnTombol: boolean): ReactNode => (
     <div className="af-galat">
       <b>Data belum tersedia</b>
-      {dgnTombol && <button type="button" className="af-btn2" onClick={() => { document.getElementById('af-h-filt')?.focus(); refetch(); }} disabled={isFetching} aria-busy={isFetching}>{isFetching ? 'Memuat…' : 'Coba lagi'}</button>}
+      {dgnTombol && <button type="button" className="af-btn2" onClick={ulangi} disabled={isFetching} aria-busy={isFetching}>{isFetching ? 'Memuat…' : 'Coba lagi'}</button>}
     </div>
   );
   const kosongIsi = (teks = TEKS_KOSONG) => <p className="af-kosong">{teks}</p>;
@@ -270,9 +283,11 @@ export const PemanfaatanAntrolDashboard: React.FC = () => {
           </section>
 
           <div className="af-bawah">
-            <section className={`af-panel${redup}`} aria-labelledby="af-h-fk" aria-busy={memuat || undefined}>
-              <div className="af-kepala"><h2 id="af-h-fk">Faskes</h2>{Memuat}</div>
-              <div className="af-daftar">{isiDaftar(faskes.length > 0, <DaftarBatang baris={barisFaskes} label="Capaian per faskes" garis tt={tt} />)}</div>
+            <section className={`af-panel${muatFaskes ? ' af-redup' : ''}`} aria-labelledby="af-h-fk" aria-busy={muatFaskes || undefined}
+              onKeyDown={(e) => { if (e.key === 'Escape' && !e.repeat && !tt.tip && pilihRs) handleFilterChange('nama_rs', '(All)'); }}>
+              <div className="af-kepala"><h2 id="af-h-fk">Faskes</h2>{muatFaskes && <span className="af-memuat">Memuat…</span>}<span id="af-petunjuk-fk" className="af-petunjuk">{pilihRs ? 'Pilih lagi untuk batal, atau RS lain untuk pindah' : 'Pilih batang untuk menyaring'}</span></div>
+              <div className="af-daftar">{galatFaskes ? galatIsi(true) : pilihRs && !dataLengkap && !galat ? skel(260) : isiDaftar(daftarFaskes.length > 0, <DaftarBatang baris={barisFaskes} label="Capaian per faskes" garis tt={tt} petunjukId="af-petunjuk-fk"
+                onKosong={pilihRs ? () => handleFilterChange('nama_rs', '(All)') : undefined} />)}</div>
             </section>
             <section className={`af-panel${redup}`} aria-labelledby="af-h-pl" aria-busy={memuat || undefined}>
               <div className="af-kepala">

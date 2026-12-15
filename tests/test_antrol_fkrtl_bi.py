@@ -202,3 +202,13 @@ def test_snapshot_tanpa_jam_dibandingkan_menurut_tanggal(monkeypatch):
     api = importlib.import_module("index")
     df = pl.DataFrame({"BulanTahun": ["Agustus 2026"] * 2, "RawTimestamp": ["8/25/2026 5:32:44", "8/31/2026"]})
     assert api._snapshot_terakhir_per_bulan(df) == {"Agustus 2026": "8/31/2026"}
+
+
+def test_faskes_membawa_nama_rs_untuk_filter_klik(monkeypatch):
+    # Klik batang RS mengisi filter Nama Faskes; nilainya harus persis opsi dropdown (dari DB_FASKES).
+    r = _panggil(monkeypatch, bulan="Desember 2026")
+    nama = {f["kode"]: f["nama_rs"] for f in r["top_faskes"]}
+    assert nama == {RS_A[0]: RS_A[1], RS_B[0]: RS_B[1]}
+    assert set(nama.values()) <= set(r["filter_options"]["nama_rs"])
+    pilih = _panggil(monkeypatch, bulan="Desember 2026", nama_rs=RS_B[1])
+    assert [f["kode"] for f in pilih["top_faskes"]] == [RS_B[0]] and pilih["kpi"]["antrean"] == 107
