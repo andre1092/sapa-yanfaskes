@@ -41,7 +41,7 @@ _BULAN_EN = {nama: i + 1 for i, nama in enumerate(("January", "February", "March
 
 _RE_PERIODE = re.compile(r"([A-Z][a-z]+) (\d{1,2}), (\d{4})")
 _RE_JAM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
-_RE_WAKTU = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(\.\d{1,6})?")
+_RE_WAKTU = re.compile(r"(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})(\.\d{1,6})?", re.ASCII)  # teks disimpan apa adanya, jadi hanya digit ASCII yang sah
 _RE_BULAN = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 _RE_ANGKA = re.compile(r"[+-]?\d+(\.\d+)?")
 _AWALAN_FORMULA = ("=", "+", "-", "@", "\t", "\r", "＝", "＋", "－", "＠")
@@ -120,7 +120,7 @@ def _waktu(nilai: str) -> Optional[str]:
         datetime.strptime(cocok[1], "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return None
-    return cocok[1]
+    return nilai  # teks SSBI disimpan persis, termasuk milidetik dan jumlah digitnya
 
 
 def _baku(nomor: int, sel: Dict[str, str]) -> Dict[str, str]:

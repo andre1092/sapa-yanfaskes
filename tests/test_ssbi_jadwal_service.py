@@ -70,7 +70,7 @@ def test_rows_are_normalised_and_not_deduplicated():
     assert len(rows) == 4
     melati = rows[1]
     assert melati["Nama Poli"] == "Penyakit Dalam"
-    assert melati["Waktu SIMRS"] == "2026-04-20 07:19:47"
+    assert melati["Waktu SIMRS"] == "2026-04-20 07:19:47.127"  # disimpan persis seperti SSBI, termasuk milidetik
     assert melati["Periode Data"] == "2026-04-26"
     assert rows[2]["Waktu SIMRS"] == "Tidak Ada"
     assert rows[2]["Nama Faskes"] == "KENANGA LUMAJANG, RSUD"
@@ -290,3 +290,20 @@ def test_all_months_file_name_and_title():
     ws = _sheet(ssbi.buat_xlsx(periksa().baris, "semua", None, "x"))
     assert ws["A1"].value == "Detail Kesesuaian Jadwal Praktik Dokter FKRTL, semua bulan (April–Mei 2026)"
     assert ws.max_row == 4 + 4
+
+
+@pytest.mark.parametrize("teks", ["2026-04-24 07:19:54.487", "2026-11-21 18:36:11.01", "2026-04-20 07:19:47.1", "2026-04-25 07:04:30", "Tidak Ada"])
+def test_waktu_simrs_disimpan_dan_diunduh_persis_seperti_ssbi(teks):
+    row = BARIS[1].rsplit(",", 1)[0] + "," + teks
+    baris = periksa(rows=[row]).baris
+    assert baris[0]["Waktu SIMRS"] == teks
+    ws = _sheet(ssbi.buat_xlsx(baris, "2026-04", None, "x"))
+    kolom = ssbi.KOLOM_KELUAR.index("Waktu SIMRS") + 1
+    assert ws.cell(row=5, column=kolom).value == teks
+
+
+@pytest.mark.parametrize("teks", ["2026-02-30 07:19:54.487", "2026-04-24 07:19:54.", "2026-04-24 07:19:54.1234567", "2026-04-24 25:19:54.4", "2026-04-24 07:19:54.٤٨٧", "２０２６-04-24 07:19:54"])
+def test_waktu_simrs_tak_sah_tetap_ditolak(teks):
+    row = BARIS[1].rsplit(",", 1)[0] + "," + teks
+    with pytest.raises(ssbi.BerkasDitolak):
+        periksa(rows=[row])
