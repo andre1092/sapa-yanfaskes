@@ -905,7 +905,7 @@ def _nama_petugas(request: Request) -> str:
     return (_status_petugas(claims).get("nama") or "").strip() or "Petugas faskes"
 
 
-def _galat_profil(exc: Exception, request: Optional[Request] = None, pin_lama: bool = False):
+def _galat_profil(exc: Exception, request: Optional[Request] = None):
     if isinstance(exc, HTTPException):
         raise exc
     if isinstance(exc, profil_fkrtl.VersiLama):
@@ -914,21 +914,24 @@ def _galat_profil(exc: Exception, request: Optional[Request] = None, pin_lama: b
             "lalu ulangi perubahan Anda."))
     if isinstance(exc, profil_fkrtl.PinDiperlukan):
         raise HTTPException(status_code=403, detail="PIN profil diperlukan untuk mengubah data ini.", headers=_NO_STORE_PIN)
-    if isinstance(exc, profil_fkrtl.PinSalah) and not pin_lama:
+    if isinstance(exc, profil_fkrtl.PinSalah):
         pesan = (f"PIN salah. Sisa {exc.sisa} percobaan sebelum PIN terkunci 15 menit." if exc.sisa > 0 else "PIN salah.")
         raise HTTPException(status_code=403, detail=pesan, headers=_NO_STORE_PIN)
     if isinstance(exc, profil_fkrtl.EmailSama):
         raise HTTPException(status_code=400, detail="Ini sudah email faskes Anda.", headers=_NO_STORE_PIN)
+    if isinstance(exc, profil_fkrtl.PermintaanSuperAdmin):
+        raise HTTPException(status_code=403, headers=_NO_STORE_PIN, detail=(
+            "Penggantian email ini dimulai Super Admin. Hanya Super Admin yang dapat membatalkan atau mengirim ulang."))
     if isinstance(exc, profil_fkrtl.TanpaPermintaan):
         raise HTTPException(status_code=404, detail="Tidak ada penggantian email yang menunggu.", headers=_NO_STORE_PIN)
     if isinstance(exc, profil_fkrtl.KirimTerlaluCepat):
         pesan = (f"Tunggu {exc.tunggu} detik sebelum mengirim tautan lagi." if exc.tunggu
                  else "Batas pengiriman tautan tercapai. Coba lagi dalam 1 jam.")
         raise HTTPException(status_code=429, detail=pesan, headers=_NO_STORE_PIN)
-    if isinstance(exc, (profil_fkrtl.PinTidakSiap, profil_fkrtl.PinRusak)) and not pin_lama:
-        logger.error("Profil faskes gagal: %s", type(exc).__name__)
-        raise HTTPException(status_code=503, detail=PESAN_PROFIL_GAGAL, headers=_NO_STORE_PIN)
-    _galat_pin(exc, request)
+    if type(exc).__name__ in _PESAN_PIN and not isinstance(exc, (profil_fkrtl.PinTidakSiap, profil_fkrtl.PinRusak)):
+        _galat_pin(exc, request)
+    logger.error("Profil faskes gagal: %s", type(exc).__name__)  # galat DB dan kunci PIN: bukan pesan "PIN"
+    raise HTTPException(status_code=503, detail=PESAN_PROFIL_GAGAL, headers=_NO_STORE_PIN)
 
 
 def _smtp_siap() -> bool:
@@ -952,16 +955,22 @@ def _kirim_email(ke: str, subjek: str, isi_html: str) -> bool:
         msg["Subject"], msg["From"], msg["To"] = subjek, f"SAPA YANFASKES <{pengirim}>", ke
         msg.attach(MIMEText(isi_html, "html"))
         server = smtplib.SMTP(host, int(os.getenv("SMTP_PORT", "587")), timeout=10)
-        try:
-            server.starttls()
-            server.login(user, sandi)
-            server.sendmail(pengirim, [ke], msg.as_string())
-        finally:
-            server.quit()
-        return True
     except Exception as exc:
         logger.error("Email profil faskes gagal dikirim: %s", type(exc).__name__)
         return False
+    try:
+        server.starttls()
+        server.login(user, sandi)
+        server.sendmail(pengirim, [ke], msg.as_string())
+    except Exception as exc:
+        logger.error("Email profil faskes gagal dikirim: %s", type(exc).__name__)
+        return False
+    finally:
+        try:  # email sudah terkirim: gagal menutup sambungan tidak membatalkan tautannya
+            server.quit()
+        except Exception:
+            pass
+    return True
 
 
 def _samarkan_email(email: str) -> str:
@@ -971,7 +980,7 @@ def _samarkan_email(email: str) -> str:
 
 async def _kirim_tautan_email(kode: str, email: str, token: str) -> None:
     """Mengirim tautan konfirmasi; bila gagal, tokennya dicabut supaya tidak ada permintaan yang tak pernah sampai."""
-    nama = html.escape(_identitas_faskes(kode)["nama_ppk"] or kode)
+    nama = html.escape((await run_in_threadpool(_identitas_faskes, kode))["nama_ppk"] or kode)
     tautan = html.escape(f"{APP_ORIGINS[0]}/konfirmasi-email#token={token}", quote=True)  # token di fragmen: tidak masuk log server
     isi = (f"<p>Email ini diminta sebagai email faskes {nama} di SAPA YANFASKES.</p>"
            f'<p><a href="{tautan}">Konfirmasi email faskes</a> (berlaku 30 menit, sekali pakai).</p>'
@@ -1071,6 +1080,10 @@ async def logo_rs(kode: str = Depends(require_petugas_profil)):
 async def simpan_logo_rs(request: Request, kode: str = Depends(require_petugas_profil)):
     """Isi permintaan = berkas gambar mentah (PNG/JPEG/WebP, maks 100 KB), diperiksa dari magic bytes."""
     request.state.audit_paksa = True
+    panjang = request.headers.get("content-length", "")
+    if panjang.isdigit() and int(panjang) > profil_fkrtl.LOGO_MAKS:  # tolak sebelum isi dibaca
+        raise HTTPException(status_code=413, detail="Logo masih lebih dari 100 KB setelah dikecilkan. Pakai gambar yang lebih sederhana.",
+                            headers=_NO_STORE_PIN)
     data = await request.body()
     if len(data) > profil_fkrtl.LOGO_MAKS:
         raise HTTPException(status_code=413, detail="Logo masih lebih dari 100 KB setelah dikecilkan. Pakai gambar yang lebih sederhana.",
@@ -1116,9 +1129,8 @@ async def minta_ganti_email_rs(request: Request, kode: str = Depends(require_pet
 async def kirim_ulang_email_rs(request: Request, kode: str = Depends(require_petugas_profil)):
     request.state.audit_paksa = True
     _wajib_smtp()
-    oleh = await run_in_threadpool(_nama_petugas, request)
     try:
-        token, email = await profil_fkrtl.kirim_ulang_email(kode, oleh)
+        token, email = await profil_fkrtl.kirim_ulang_email(kode)
     except Exception as exc:
         _galat_profil(exc)
     await _kirim_tautan_email(kode, email, token)
@@ -1138,10 +1150,12 @@ async def batal_ganti_email_rs(request: Request, kode: str = Depends(require_pet
 @app.post("/api/v1/profil-rs/email/konfirmasi")
 async def konfirmasi_email_rs(request: Request):
     """Tanpa masuk: pemilik kotak surat belum tentu punya akun SAPA. Token 256 bit, sekali pakai, 30 menit."""
-    request.state.audit_paksa = True
     isian = await _isian_json(request)
+    token = isian.get("token")
+    # Audit hanya untuk token berformat sah: POST sampah dari luar tidak menambah baris audit_log.
+    request.state.audit_paksa = isinstance(token, str) and bool(profil_fkrtl._RE_TOKEN.fullmatch(token))
     try:
-        hasil = await profil_fkrtl.konfirmasi_email(isian.get("token"))
+        hasil = await profil_fkrtl.konfirmasi_email(token)
     except profil_fkrtl.TokenTidakSah as exc:
         status, pesan = _PESAN_TOKEN[exc.keadaan]
         request.state.audit_detail = exc.keadaan
@@ -1152,7 +1166,7 @@ async def konfirmasi_email_rs(request: Request):
                             content={"detail": "Email belum bisa diganti. Coba lagi beberapa saat lagi.", "keadaan": "galat"})
     request.state.audit_detail = hasil["kode_ppk"]  # tanpa alamat dan token
     if hasil["email_lama"]:
-        nama = html.escape(_identitas_faskes(hasil["kode_ppk"])["nama_ppk"] or hasil["kode_ppk"])
+        nama = html.escape((await run_in_threadpool(_identitas_faskes, hasil["kode_ppk"]))["nama_ppk"] or hasil["kode_ppk"])
         waktu = datetime.now(WIB).strftime("%d-%m-%Y %H:%M")
         isi = (f"<p>Email faskes {nama} di SAPA diganti ke {html.escape(_samarkan_email(hasil['email_baru']))} pada "
                f"{waktu} WIB.</p><p>Bila ini bukan Anda, hubungi Super Admin SAPA.</p>")
@@ -1172,7 +1186,8 @@ async def ringkasan_profil_fkrtl(user=Depends(require_super_admin_auth0)):
 
 @app.get("/api/v1/pengguna-fkrtl/rs/{kode}/profil")
 async def detail_profil_fkrtl(kode: str, request: Request, user=Depends(require_super_admin_auth0)):
-    """Detail profil termasuk data PIC (UU PDP): hanya Super Admin, dan setiap pembukaan dicatat di audit."""
+    """Detail profil termasuk data PIC (UU PDP): hanya Super Admin. Pembukaan dicatat di audit (best effort, seperti
+    endpoint data pribadi lain: bila penulisan audit gagal, respons tetap dikirim dan kegagalannya dicatat di log)."""
     _kode_path(kode)
     request.state.audit_paksa = True
     try:
@@ -1215,7 +1230,7 @@ async def admin_batal_ganti_email_fkrtl(kode: str, request: Request, user=Depend
     _kode_path(kode)
     request.state.audit_paksa = True
     try:
-        await profil_fkrtl.batalkan_ganti_email(kode)
+        await profil_fkrtl.batalkan_ganti_email(kode, petugas=False)
     except Exception as exc:
         _galat_profil(exc)
     return Response(status_code=204, headers=_NO_STORE_PIN)

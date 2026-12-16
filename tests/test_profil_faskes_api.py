@@ -269,7 +269,7 @@ def test_kode_path_profil_diperiksa(api, pr, monkeypatch, kode, status):
 
 def test_jenis_faskes_dari_kode():
     import index
-    assert (index._jenis_faskes("0114R001"), index._jenis_faskes("0188S002"), index._jenis_faskes("x")) == ("Rumah sakit", "Klinik utama", "")
+    assert (index._jenis_faskes("0114R001"), index._jenis_faskes("9999S999"), index._jenis_faskes("x")) == ("Rumah sakit", "Klinik utama", "")
 
 
 @pytest.mark.parametrize("method,path,roles,body", [
@@ -287,3 +287,66 @@ def test_admin_gagal_kirim_tidak_memberi_notifikasi(api, pr, monkeypatch):
     monkeypatch.setattr(api, "_kirim_email", lambda *a: False)
     assert call(api, "POST", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email", SUPER, body={"email": "a@rs.test"}).status_code == 503
     assert "catat_notifikasi" not in pr.nama()
+
+
+@pytest.mark.parametrize("method,path", [("POST", "/api/v1/profil-rs/email/kirim-ulang"), ("DELETE", "/api/v1/profil-rs/email/permintaan")])
+def test_petugas_tidak_bisa_mengubah_permintaan_super_admin(api, pr, method, path):
+    pr.galat["kirim_ulang_email"] = pr.galat["batalkan_ganti_email"] = api.profil_fkrtl.PermintaanSuperAdmin()
+    res = petugas(api, method, path)
+    assert res.status_code == 403 and "dimulai Super Admin" in res.json()["detail"] and pr.email == []
+
+
+def test_kirim_ulang_petugas_dan_batal_super_admin_memakai_peran_yang_benar(api, pr):
+    petugas(api, "POST", "/api/v1/profil-rs/email/kirim-ulang")
+    call(api, "DELETE", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email/permintaan", SUPER)
+    assert pr.panggil == [("kirim_ulang_email", (KODE_PETUGAS,), {}),
+                          ("batalkan_ganti_email", (KODE_PETUGAS,), {"petugas": False})]
+
+
+@pytest.mark.parametrize("body", [{"token": "x"}, {"token": 5}, {}, {"token": "t" * 44}])
+def test_konfirmasi_sampah_tidak_menulis_audit(api, pr, body):
+    from fastapi.testclient import TestClient
+    pr.galat["konfirmasi_email"] = api.profil_fkrtl.TokenTidakSah("tidak_dikenal")  # seperti fungsi aslinya
+    res = TestClient(api.app, raise_server_exceptions=False).post("/api/v1/profil-rs/email/konfirmasi", json=body)
+    assert res.status_code == 404 and pr.audit == []
+
+
+def test_galat_db_profil_bukan_pesan_pin(api, pr):
+    pr.galat["simpan_logo"] = RuntimeError("db")
+    res = petugas(api, "DELETE", "/api/v1/profil-rs/logo")
+    assert res.status_code == 503 and res.json()["detail"] == api.PESAN_PROFIL_GAGAL and "PIN" not in res.text
+
+
+def test_logo_besar_ditolak_dari_content_length(api, pr):
+    res = raw(api, "PUT", "/api/v1/profil-rs/logo", PNG + b"\x00" * (100 * 1024))
+    assert res.status_code == 413 and pr.panggil == []
+
+
+class _SMTP:
+    gagal = None
+
+    def __init__(self, *a, **k):
+        self.terkirim = False
+
+    def starttls(self):
+        pass
+
+    def login(self, *a):
+        if _SMTP.gagal == "login":
+            raise OSError("login")
+
+    def sendmail(self, *a):
+        _SMTP.terkirim = True
+
+    def quit(self):
+        if _SMTP.gagal == "quit":
+            raise OSError("quit")
+
+
+@pytest.mark.parametrize("gagal,hasil", [(None, True), ("quit", True), ("login", False)])
+def test_kirim_email_benar_bila_sendmail_sukses_walau_quit_gagal(api, monkeypatch, gagal, hasil):
+    for nama in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD"):
+        monkeypatch.setenv(nama, "uji")
+    monkeypatch.setattr(_SMTP, "gagal", gagal)
+    monkeypatch.setattr(api.smtplib, "SMTP", _SMTP)
+    assert api._kirim_email("a@rs.test", "s", "<p>i</p>") is hasil

@@ -1,4 +1,6 @@
 """Profil faskes di Postgres asli: PIC dengan versi dan PIN, logo, dan ganti email lewat token sekali pakai."""
+import os
+
 import pytest
 
 import test_api_auth  # noqa: F401  (menambahkan api/ ke sys.path)
@@ -127,14 +129,14 @@ def test_ganti_email_petugas_wajib_pin_dan_pin_salah_tidak_membuat_token(db):
 def test_batas_kirim_jeda_60_detik_dan_5_per_jam(db):
     _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Super Admin", wajib_pin=False))
     with pytest.raises(pf.KirimTerlaluCepat) as e:
-        _jalan(pf.kirim_ulang_email(KODE, "Super Admin"))
+        _jalan(pf.kirim_ulang_email(KODE, petugas=False))
     assert 0 < e.value.tunggu <= 60
     for _ in range(4):
         _mundurkan(db, 61)
-        _jalan(pf.kirim_ulang_email(KODE, "Super Admin"))
+        _jalan(pf.kirim_ulang_email(KODE, petugas=False))
     _mundurkan(db, 61)
     with pytest.raises(pf.KirimTerlaluCepat) as e:
-        _jalan(pf.kirim_ulang_email(KODE, "Super Admin"))
+        _jalan(pf.kirim_ulang_email(KODE, petugas=False))
     assert e.value.tunggu == 0
     assert db("SELECT count(*) FROM token_email_fkrtl WHERE status = 'aktif'")[0][0] == 1
 
@@ -144,12 +146,12 @@ def test_email_sama_dan_batal_dan_kirim_ulang_tanpa_permintaan(db):
     with pytest.raises(pf.EmailSama):
         _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Super Admin", wajib_pin=False))
     with pytest.raises(pf.TanpaPermintaan):
-        _jalan(pf.kirim_ulang_email(KODE, "Super Admin"))
+        _jalan(pf.kirim_ulang_email(KODE, petugas=False))
     with pytest.raises(pf.TanpaPermintaan):
         _jalan(pf.batalkan_ganti_email(KODE))
     _mundurkan(db, 61)
     token = _jalan(pf.minta_ganti_email(KODE, "b@rs.test", "Super Admin", wajib_pin=False))
-    _jalan(pf.batalkan_ganti_email(KODE))
+    _jalan(pf.batalkan_ganti_email(KODE, petugas=False))
     with pytest.raises(pf.TokenTidakSah):
         _jalan(pf.konfirmasi_email(token))
 
@@ -204,10 +206,62 @@ def test_konfirmasi_dan_kirim_ulang_serentak_tanpa_deadlock(db):
         _mundurkan(db, 3700)
 
         async def serentak():
-            return await asyncio.gather(pf.konfirmasi_email(token), pf.kirim_ulang_email(KODE, "Super Admin"),
+            return await asyncio.gather(pf.konfirmasi_email(token), pf.kirim_ulang_email(KODE, petugas=False),
                                         return_exceptions=True)
 
         for hasil in _jalan(serentak()):
             assert not isinstance(hasil, Exception) or isinstance(hasil, (pf.TokenTidakSah, pf.TanpaPermintaan)), repr(hasil)
         db("UPDATE profil_fkrtl SET email_faskes = NULL")
         _mundurkan(db, 3700)
+
+
+def test_permintaan_super_admin_tidak_bisa_dibatalkan_atau_dikirim_ulang_petugas(db):
+    token = _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Super Admin", wajib_pin=False))
+    _mundurkan(db, 61)
+    for aksi in (pf.kirim_ulang_email(KODE), pf.batalkan_ganti_email(KODE)):
+        with pytest.raises(pf.PermintaanSuperAdmin):
+            _jalan(aksi)
+    _jalan(pf.konfirmasi_email(token))  # tautannya tetap berlaku
+    assert _jalan(pf.ambil_profil(KODE))["email_faskes"] == "a@rs.test"
+
+
+def test_kirim_ulang_tetap_atas_nama_peminta_asli(db):
+    _jalan(pf.atur_pin(KODE, PIN, None))
+    _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Petugas A", PIN))
+    _mundurkan(db, 61)
+    token, email = _jalan(pf.kirim_ulang_email(KODE))
+    _jalan(pf.konfirmasi_email(token))
+    assert email == "a@rs.test" and _jalan(pf.ambil_profil(KODE))["diubah_oleh"] == "Petugas A"
+    assert db("SELECT DISTINCT oleh FROM token_email_fkrtl")[0][0] == "Petugas A"
+
+
+@pytest.mark.parametrize("email,sah", [
+    ("pic.rs+1@rs-contoh.co.id", True), ("a@b.co", True), ("a@b.com\x1fx.co", False), ("(c)a@b.com", False),
+    ("a,b@rs.test", False), ("a\\b@rs.test", False), ("a\x00@rs.test", False), ("a@-rs.test", False),
+    ("a b@rs.test", False), ("a@rs.test\r\nBcc: x@y.co", False), ("a" * 250 + "@b.co", False)])
+def test_email_sah_menolak_alamat_yang_dinormalkan_smtplib(email, sah):
+    assert pf.email_sah(email) is sah
+
+
+def test_skema_diulang_tanpa_alter_bila_kolom_lengkap_dan_melengkapi_bila_kurang(db):
+    import asyncpg
+
+    _jalan(pf.ambil_profil(KODE))  # skema pertama kali
+    dsn = os.environ[pf.audit_log.DSN_ENV]
+
+    async def ulang():
+        conn = await asyncpg.connect(dsn)
+        try:
+            async with conn.transaction():
+                await conn.execute(pf.SKEMA_SQL)
+                return await conn.fetchval(
+                    "SELECT count(*) FROM pg_locks WHERE locktype = 'relation' AND mode = 'AccessExclusiveLock' "
+                    "AND relation = 'profil_fkrtl'::regclass AND pid = pg_backend_pid()")
+        finally:
+            await conn.close()
+
+    assert _jalan(ulang()) == 0
+    db("ALTER TABLE profil_fkrtl DROP COLUMN pic_diubah_oleh")
+    assert _jalan(ulang()) == 1
+    assert db("SELECT count(*) FROM information_schema.columns WHERE table_name = 'profil_fkrtl' "
+              "AND column_name = 'pic_diubah_oleh'")[0][0] == 1

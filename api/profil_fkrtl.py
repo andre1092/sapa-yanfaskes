@@ -48,16 +48,22 @@ CREATE TABLE IF NOT EXISTS profil_fkrtl (
 );
 -- Kolom profil diubah SEBELUM DDL notifikasi: urutan kunci skema (profil_fkrtl lalu notifikasi_fkrtl) sama dengan
 -- transaksi biasa (baris profil lalu INSERT notifikasi), sehingga cold start tidak deadlock dengan permintaan berjalan.
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS logo BYTEA;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS logo_tipe TEXT;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_nama TEXT;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_hp TEXT;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_email TEXT;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS email_faskes TEXT;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_versi INTEGER NOT NULL DEFAULT 0;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_diubah_pada TIMESTAMPTZ;
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_diubah_oleh TEXT NOT NULL DEFAULT '';
-ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_diubah_oleh TEXT NOT NULL DEFAULT '';
+-- ALTER hanya bila ada kolom yang belum ada: ALTER selalu mengambil ACCESS EXCLUSIVE, walau IF NOT EXISTS.
+DO $$ BEGIN
+    IF (SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema()
+        AND table_name = 'profil_fkrtl' AND column_name IN ('logo', 'logo_tipe', 'pic_nama', 'pic_hp', 'pic_email', 'email_faskes', 'profil_versi', 'profil_diubah_pada', 'profil_diubah_oleh', 'pic_diubah_oleh')) < 10 THEN
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS logo BYTEA;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS logo_tipe TEXT;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_nama TEXT;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_hp TEXT;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_email TEXT;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS email_faskes TEXT;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_versi INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_diubah_pada TIMESTAMPTZ;
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS profil_diubah_oleh TEXT NOT NULL DEFAULT '';
+        ALTER TABLE profil_fkrtl ADD COLUMN IF NOT EXISTS pic_diubah_oleh TEXT NOT NULL DEFAULT '';
+    END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS notifikasi_fkrtl (
     id BIGSERIAL PRIMARY KEY,
     kode_ppk TEXT NOT NULL,
@@ -92,6 +98,7 @@ CREATE TABLE IF NOT EXISTS token_email_fkrtl (
     kode_ppk TEXT NOT NULL,
     email_baru TEXT NOT NULL,
     oleh TEXT NOT NULL DEFAULT '',
+    oleh_super_admin BOOLEAN NOT NULL DEFAULT false,
     dibuat_pada TIMESTAMPTZ NOT NULL DEFAULT now(),
     kedaluwarsa TIMESTAMPTZ NOT NULL,
     status TEXT NOT NULL DEFAULT 'aktif',
@@ -152,6 +159,10 @@ class EmailSama(Exception):
 
 class TanpaPermintaan(Exception):
     pass
+
+
+class PermintaanSuperAdmin(Exception):
+    """Permintaan ganti email dari Super Admin tidak bisa dibatalkan atau dikirim ulang oleh petugas."""
 
 
 class KirimTerlaluCepat(Exception):
@@ -486,7 +497,11 @@ async def enkripsi_ulang_semua() -> dict:
 # Logo dan nama PIC bebas diubah; nomor HP PIC, email PIC, dan email faskes dilindungi PIN. Email faskes hanya berubah
 # lewat tautan sekali pakai ke alamat baru (hash SHA-256 yang disimpan, 30 menit, satu permintaan aktif per faskes).
 
-_RE_EMAIL = re.compile(r"[^@\s<>\"]+@[^@\s<>\"]+\.[A-Za-z]{2,}", re.ASCII)
+# Atom RFC 5322 tanpa karakter kontrol, koma, kurung, dan backslash: smtplib tidak akan menormalkan alamat ini
+# menjadi kotak surat lain dari yang disimpan.
+_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+_RE_EMAIL = re.compile(r"[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*@"
+                       rf"(?:{_LABEL}\.)+[A-Za-z]{{2,63}}", re.ASCII)
 _RE_TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 _PROFIL = ("SELECT kode_ppk, logo IS NOT NULL AS logo_ada, pic_nama, pic_hp, pic_email, email_faskes, profil_versi, "
            "profil_diubah_pada, profil_diubah_oleh, pic_diubah_oleh FROM profil_fkrtl WHERE kode_ppk = $1")
@@ -518,7 +533,7 @@ def normalisasi_hp(teks) -> "str | None":
 
 
 def email_sah(teks) -> bool:
-    return isinstance(teks, str) and len(teks) <= 200 and bool(_RE_EMAIL.fullmatch(teks))
+    return isinstance(teks, str) and len(teks) <= 254 and bool(_RE_EMAIL.fullmatch(teks))
 
 
 def _hash_token(token: str) -> bytes:
@@ -633,13 +648,24 @@ async def _cek_batas_kirim(conn, kode):
         raise KirimTerlaluCepat(0)
 
 
-async def _token_baru(conn, kode, email, oleh) -> str:
+async def _token_baru(conn, kode, email, oleh, super_admin: bool) -> str:
     await conn.execute("UPDATE token_email_fkrtl SET status = 'dicabut', selesai_pada = now() "
                        "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
     token = secrets.token_urlsafe(32)  # 256 bit; hanya hash-nya yang disimpan
-    await conn.execute("INSERT INTO token_email_fkrtl (token_hash, kode_ppk, email_baru, oleh, kedaluwarsa) "
-                       f"VALUES ($1, $2, $3, $4, now() + interval '{TOKEN_BERLAKU}')", _hash_token(token), kode, email, oleh[:200])
+    await conn.execute("INSERT INTO token_email_fkrtl (token_hash, kode_ppk, email_baru, oleh, oleh_super_admin, kedaluwarsa) "
+                       f"VALUES ($1, $2, $3, $4, $5, now() + interval '{TOKEN_BERLAKU}')",
+                       _hash_token(token), kode, email, oleh[:200], super_admin)
     return token
+
+
+async def _permintaan_aktif(conn, kode, petugas: bool):
+    baris = await conn.fetchrow("SELECT email_baru, oleh, oleh_super_admin FROM token_email_fkrtl "
+                                "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
+    if baris is None:
+        raise TanpaPermintaan()
+    if petugas and baris["oleh_super_admin"]:
+        raise PermintaanSuperAdmin()
+    return baris
 
 
 async def minta_ganti_email(kode: str, email: str, oleh: str, pin=None, *, wajib_pin: bool = True) -> str:
@@ -658,7 +684,7 @@ async def minta_ganti_email(kode: str, email: str, oleh: str, pin=None, *, wajib
                 galat = await _cocokkan(conn, baris, pin)
                 if galat is not None:
                     return galat
-            return await _token_baru(conn, kode, email, oleh)
+            return await _token_baru(conn, kode, email, oleh, super_admin=not wajib_pin)
 
     hasil = await _db(kerja)
     if isinstance(hasil, Exception):
@@ -666,27 +692,28 @@ async def minta_ganti_email(kode: str, email: str, oleh: str, pin=None, *, wajib
     return hasil
 
 
-async def kirim_ulang_email(kode: str, oleh: str) -> tuple:
-    """Token baru untuk permintaan yang masih menunggu (termasuk yang kedaluwarsa). Mengembalikan (token, email_baru)."""
+async def kirim_ulang_email(kode: str, *, petugas: bool = True) -> tuple:
+    """Token baru untuk permintaan yang masih menunggu (termasuk yang kedaluwarsa), atas nama peminta aslinya.
+    Mengembalikan (token, email_baru)."""
     async def kerja(conn):
         async with conn.transaction():
             await _kunci_baris(conn, kode)
-            email = await conn.fetchval("SELECT email_baru FROM token_email_fkrtl WHERE kode_ppk = $1 AND status = 'aktif'", kode)
-            if email is None:
-                raise TanpaPermintaan()
+            p = await _permintaan_aktif(conn, kode, petugas)
             await _cek_batas_kirim(conn, kode)
-            return await _token_baru(conn, kode, email, oleh), email
+            return await _token_baru(conn, kode, p["email_baru"], p["oleh"], p["oleh_super_admin"]), p["email_baru"]
 
     return await _db(kerja)
 
 
-async def batalkan_ganti_email(kode: str) -> None:
+async def batalkan_ganti_email(kode: str, *, petugas: bool = True) -> None:
     async def kerja(conn):
-        return await conn.fetchval("UPDATE token_email_fkrtl SET status = 'dicabut', selesai_pada = now() "
-                                   "WHERE kode_ppk = $1 AND status = 'aktif' RETURNING kode_ppk", kode)
+        async with conn.transaction():
+            await _kunci_baris(conn, kode)
+            await _permintaan_aktif(conn, kode, petugas)
+            await conn.execute("UPDATE token_email_fkrtl SET status = 'dicabut', selesai_pada = now() "
+                               "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
 
-    if await _db(kerja) is None:
-        raise TanpaPermintaan()
+    await _db(kerja)
 
 
 async def cabut_token(token: str) -> None:
