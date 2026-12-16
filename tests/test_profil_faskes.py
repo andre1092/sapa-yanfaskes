@@ -285,3 +285,23 @@ def test_tabel_token_lama_tanpa_kolom_super_admin_dilengkapi_saat_cold_start(db,
     with pytest.raises(pf.PermintaanSuperAdmin):
         _jalan(pf.batalkan_ganti_email(KODE))
     _jalan(pf.konfirmasi_email(token))
+
+
+def test_petugas_ber_pin_tidak_bisa_menimpa_permintaan_super_admin_yang_berjalan(db):
+    _jalan(pf.atur_pin(KODE, PIN, None))
+    token = _jalan(pf.minta_ganti_email(KODE, "admin@rs.test", "Super Admin", wajib_pin=False))
+    _mundurkan(db, 61)
+    with pytest.raises(pf.PermintaanSuperAdmin):
+        _jalan(pf.minta_ganti_email(KODE, "petugas@rs.test", "Petugas A", PIN))
+    assert db("SELECT pin_gagal FROM profil_fkrtl")[0][0] == 0  # ditolak sebelum PIN diperiksa
+    assert _jalan(pf.ambil_profil(KODE))["permintaan_email"]["oleh_super_admin"] is True
+    _jalan(pf.konfirmasi_email(token))  # tautan Super Admin tetap berlaku
+
+
+def test_petugas_boleh_minta_baru_setelah_permintaan_super_admin_kedaluwarsa(db):
+    _jalan(pf.atur_pin(KODE, PIN, None))
+    _jalan(pf.minta_ganti_email(KODE, "admin@rs.test", "Super Admin", wajib_pin=False))
+    _mundurkan(db, 31 * 60)
+    _jalan(pf.minta_ganti_email(KODE, "petugas@rs.test", "Petugas A", PIN))
+    permintaan = _jalan(pf.ambil_profil(KODE))["permintaan_email"]
+    assert permintaan["email_baru"] == "petugas@rs.test" and permintaan["oleh_super_admin"] is False

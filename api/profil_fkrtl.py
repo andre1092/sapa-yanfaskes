@@ -557,12 +557,13 @@ def _profil_dict(baris) -> dict:
 
 
 async def _permintaan(conn, kode):
-    baris = await conn.fetchrow("SELECT email_baru, oleh, dibuat_pada, kedaluwarsa, kedaluwarsa <= now() AS lewat "
-                                "FROM token_email_fkrtl WHERE kode_ppk = $1 AND status = 'aktif'", kode)
+    baris = await conn.fetchrow("SELECT email_baru, oleh, oleh_super_admin, dibuat_pada, kedaluwarsa, "
+                                "kedaluwarsa <= now() AS lewat FROM token_email_fkrtl WHERE kode_ppk = $1 AND status = 'aktif'", kode)
     if baris is None:
         return None
-    return {"email_baru": baris["email_baru"], "oleh": baris["oleh"], "dibuat_pada": baris["dibuat_pada"],
-            "kedaluwarsa": baris["kedaluwarsa"], "kedaluwarsa_lewat": baris["lewat"]}
+    # oleh_super_admin: layar petugas menonaktifkan kirim ulang/batal/ganti selama permintaan ini berjalan
+    return {"email_baru": baris["email_baru"], "oleh": baris["oleh"], "oleh_super_admin": baris["oleh_super_admin"],
+            "dibuat_pada": baris["dibuat_pada"], "kedaluwarsa": baris["kedaluwarsa"], "kedaluwarsa_lewat": baris["lewat"]}
 
 
 def lengkap(profil: dict) -> bool:
@@ -685,6 +686,11 @@ async def minta_ganti_email(kode: str, email: str, oleh: str, pin=None, *, wajib
             sekarang = await conn.fetchval("SELECT email_faskes FROM profil_fkrtl WHERE kode_ppk = $1", kode)
             if sekarang == email:
                 raise EmailSama()
+            if wajib_pin:  # keputusan CEO: selama permintaan Super Admin berjalan, petugas (walau ber-PIN) tidak bisa menimpanya
+                admin = await conn.fetchval("SELECT oleh_super_admin AND kedaluwarsa > now() FROM token_email_fkrtl "
+                                            "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
+                if admin:
+                    raise PermintaanSuperAdmin()
             await _cek_batas_kirim(conn, kode)
             if wajib_pin:
                 if pin is None:

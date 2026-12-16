@@ -190,7 +190,8 @@ def test_isian_email_tidak_sah(api, pr, body):
     assert pr.panggil == []
 
 
-@pytest.mark.parametrize("galat,status", [("EmailSama", 400), ("PinDiperlukan", 403), ("TanpaPermintaan", 404)])
+@pytest.mark.parametrize("galat,status", [("EmailSama", 400), ("PinDiperlukan", 403), ("TanpaPermintaan", 404),
+                                          ("PermintaanSuperAdmin", 403)])
 def test_galat_minta_email(api, pr, galat, status):
     pr.galat["minta_ganti_email"] = getattr(api.profil_fkrtl, galat)()
     assert petugas(api, "POST", "/api/v1/profil-rs/email", {"email": "a@rs.test", "pin": "482913"}).status_code == status
