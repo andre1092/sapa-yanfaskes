@@ -104,6 +104,13 @@ CREATE TABLE IF NOT EXISTS token_email_fkrtl (
     status TEXT NOT NULL DEFAULT 'aktif',
     selesai_pada TIMESTAMPTZ
 );
+-- Tabel ini sudah bisa ada tanpa kolom oleh_super_admin (dibuat versi sebelumnya): tambahkan bila belum ada.
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema()
+        AND table_name = 'token_email_fkrtl' AND column_name = 'oleh_super_admin') THEN
+        ALTER TABLE token_email_fkrtl ADD COLUMN IF NOT EXISTS oleh_super_admin BOOLEAN NOT NULL DEFAULT false;
+    END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS token_email_fkrtl_aktif ON token_email_fkrtl (kode_ppk) WHERE status = 'aktif';
 CREATE INDEX IF NOT EXISTS token_email_fkrtl_kode_idx ON token_email_fkrtl (kode_ppk, dibuat_pada DESC);
 CREATE TABLE IF NOT EXISTS kuota_lihat_pin (
@@ -658,12 +665,13 @@ async def _token_baru(conn, kode, email, oleh, super_admin: bool) -> str:
     return token
 
 
-async def _permintaan_aktif(conn, kode, petugas: bool):
-    baris = await conn.fetchrow("SELECT email_baru, oleh, oleh_super_admin FROM token_email_fkrtl "
-                                "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
+async def _permintaan_aktif(conn, kode, petugas: bool, *, batal: bool = False):
+    baris = await conn.fetchrow("SELECT email_baru, oleh, oleh_super_admin, kedaluwarsa <= now() AS lewat "
+                                "FROM token_email_fkrtl WHERE kode_ppk = $1 AND status = 'aktif'", kode)
     if baris is None:
         raise TanpaPermintaan()
-    if petugas and baris["oleh_super_admin"]:
+    # Permintaan Super Admin yang sudah kedaluwarsa boleh dibatalkan petugas, supaya faskes tidak tertahan.
+    if petugas and baris["oleh_super_admin"] and not (batal and baris["lewat"]):
         raise PermintaanSuperAdmin()
     return baris
 
@@ -709,7 +717,7 @@ async def batalkan_ganti_email(kode: str, *, petugas: bool = True) -> None:
     async def kerja(conn):
         async with conn.transaction():
             await _kunci_baris(conn, kode)
-            await _permintaan_aktif(conn, kode, petugas)
+            await _permintaan_aktif(conn, kode, petugas, batal=True)
             await conn.execute("UPDATE token_email_fkrtl SET status = 'dicabut', selesai_pada = now() "
                                "WHERE kode_ppk = $1 AND status = 'aktif'", kode)
 

@@ -921,7 +921,7 @@ def _galat_profil(exc: Exception, request: Optional[Request] = None):
         raise HTTPException(status_code=400, detail="Ini sudah email faskes Anda.", headers=_NO_STORE_PIN)
     if isinstance(exc, profil_fkrtl.PermintaanSuperAdmin):
         raise HTTPException(status_code=403, headers=_NO_STORE_PIN, detail=(
-            "Penggantian email ini dimulai Super Admin. Hanya Super Admin yang dapat membatalkan atau mengirim ulang."))
+            "Penggantian email ini dimulai Super Admin. Hanya Super Admin yang dapat mengganti atau membatalkannya."))
     if isinstance(exc, profil_fkrtl.TanpaPermintaan):
         raise HTTPException(status_code=404, detail="Tidak ada penggantian email yang menunggu.", headers=_NO_STORE_PIN)
     if isinstance(exc, profil_fkrtl.KirimTerlaluCepat):
@@ -1081,7 +1081,7 @@ async def simpan_logo_rs(request: Request, kode: str = Depends(require_petugas_p
     """Isi permintaan = berkas gambar mentah (PNG/JPEG/WebP, maks 100 KB), diperiksa dari magic bytes."""
     request.state.audit_paksa = True
     panjang = request.headers.get("content-length", "")
-    if panjang.isdigit() and int(panjang) > profil_fkrtl.LOGO_MAKS:  # tolak sebelum isi dibaca
+    if panjang.isascii() and panjang.isdigit() and (len(panjang) > 10 or int(panjang) > profil_fkrtl.LOGO_MAKS):  # tolak sebelum isi dibaca
         raise HTTPException(status_code=413, detail="Logo masih lebih dari 100 KB setelah dikecilkan. Pakai gambar yang lebih sederhana.",
                             headers=_NO_STORE_PIN)
     data = await request.body()

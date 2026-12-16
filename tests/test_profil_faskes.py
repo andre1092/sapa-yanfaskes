@@ -265,3 +265,23 @@ def test_skema_diulang_tanpa_alter_bila_kolom_lengkap_dan_melengkapi_bila_kurang
     assert _jalan(ulang()) == 1
     assert db("SELECT count(*) FROM information_schema.columns WHERE table_name = 'profil_fkrtl' "
               "AND column_name = 'pic_diubah_oleh'")[0][0] == 1
+
+
+def test_permintaan_super_admin_kedaluwarsa_boleh_dibatalkan_petugas(db):
+    _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Super Admin", wajib_pin=False))
+    _mundurkan(db, 31 * 60)
+    with pytest.raises(pf.PermintaanSuperAdmin):
+        _jalan(pf.kirim_ulang_email(KODE))
+    _jalan(pf.batalkan_ganti_email(KODE))
+    assert _jalan(pf.ambil_profil(KODE))["permintaan_email"] is None
+
+
+def test_tabel_token_lama_tanpa_kolom_super_admin_dilengkapi_saat_cold_start(db, monkeypatch):
+    _jalan(pf.ambil_profil(KODE))
+    db("ALTER TABLE token_email_fkrtl DROP COLUMN oleh_super_admin")
+    monkeypatch.setattr(pf, "_skema_siap", False)  # cold start berikutnya
+    token = _jalan(pf.minta_ganti_email(KODE, "a@rs.test", "Super Admin", wajib_pin=False))
+    _mundurkan(db, 61)
+    with pytest.raises(pf.PermintaanSuperAdmin):
+        _jalan(pf.batalkan_ganti_email(KODE))
+    _jalan(pf.konfirmasi_email(token))

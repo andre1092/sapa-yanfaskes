@@ -358,3 +358,26 @@ def test_email_yang_dinormalkan_smtplib_ditolak_400(api, pr, email):
     assert call(api, "POST", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email", SUPER, body={"email": email}).status_code == 400
     assert petugas(api, "PUT", "/api/v1/profil-rs", {**ISIAN, "pic_email": email}).status_code == 400
     assert pr.panggil == [] and pr.email == []
+
+
+@pytest.mark.parametrize("panjang,status", [(b"9" * 5000, 413), (b"\xb2", 204), (b"102401", 413)])
+def test_content_length_aneh_atau_besar_tidak_500(api, pr, panjang, status):
+    """Header mentah lewat ASGI langsung: klien HTTP biasa menolak mengirim header non-ASCII."""
+    import asyncio
+
+    from test_api_auth import token
+    auth = f"Bearer {token(api, sub='auth0|petugas', **{api.ROLES_CLAIM: PETUGAS})}".encode()
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "PUT", "scheme": "https",
+             "path": "/api/v1/profil-rs/logo", "raw_path": b"/api/v1/profil-rs/logo", "root_path": "", "query_string": b"",
+             "headers": [(b"host", b"testserver"), (b"authorization", auth), (b"content-type", b"image/png"),
+                         (b"content-length", panjang)], "client": ("127.0.0.1", 1), "server": ("testserver", 443)}
+    terkirim = []
+
+    async def terima():
+        return {"type": "http.request", "body": PNG, "more_body": False}
+
+    async def kirim(pesan):
+        terkirim.append(pesan)
+
+    asyncio.run(api.app(scope, terima, kirim))
+    assert terkirim[0]["status"] == status
