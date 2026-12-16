@@ -635,7 +635,7 @@ def verifikasi_manusia(body: VerifikasiManusia, request: Request):
     return JSONResponse(headers=_NO_STORE, content=hasil)
 
 
-# Tetap tercantum di referensi faskes, tetapi tidak mendapat akun karena PKS-nya sudah berakhir.
+# Tercantum di referensi faskes, tetapi tidak diberi akun petugas atau profil (keputusan pemilik).
 _FASKES_TANPA_AKUN = frozenset({"0188S001"})
 
 
@@ -889,7 +889,7 @@ def isi_username_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_a
 
 
 @app.post("/api/v1/pengguna-fkrtl/{user_id}/atur-ulang-sandi")
-async def reset_sandi_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_auth0)):
+async def reset_sandi_pengguna_fkrtl(user_id: str, request: Request, user=Depends(require_super_admin_auth0)):
     from starlette.concurrency import run_in_threadpool
 
     client = _klien_pengguna()
@@ -904,6 +904,7 @@ async def reset_sandi_pengguna_fkrtl(user_id: str, user=Depends(require_super_ad
         if _RE_SKD_KODE.fullmatch(kode):
             await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", "Super Admin")
     except Exception as exc:
+        request.state.audit_detail = "notifikasi_gagal"  # terlihat di Riwayat Aktivitas
         logger.error("Pemberitahuan atur ulang sandi gagal: %s", type(exc).__name__)
     return JSONResponse(headers=_NO_STORE, content={"sandi_awal": sandi, "sesi_dihapus": sesi_dihapus})
 

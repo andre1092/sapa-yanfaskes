@@ -214,7 +214,7 @@ def test_id_notifikasi_di_luar_rentang_bukan_503(api, db, nid):
 BUNDA_ELSA = {"kode_ppk": "0188S001", "nama_ppk": "KLINIK BERSALIN BUNDA ELSA", "kabupaten": "Lumajang", "kelas_ppk": "KU"}
 
 
-def test_faskes_tanpa_pks_tidak_mendapat_akun(api, db, monkeypatch):
+def test_faskes_tanpa_akun_tidak_bisa_diberi_akun(api, db, monkeypatch):
     monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [BUNDA_ELSA])
     daftar = call(api, "GET", "/api/v1/pengguna-fkrtl", SUPER).json()["faskes"]
     assert "0188S001" not in {f["kode_ppk"] for f in daftar} and len(daftar) == len(REF)
@@ -225,7 +225,7 @@ def test_faskes_tanpa_pks_tidak_mendapat_akun(api, db, monkeypatch):
     assert db.panggil == []
 
 
-def test_akun_lama_faskes_tanpa_pks_tetap_berlabel(api, db, monkeypatch):
+def test_akun_lama_faskes_tanpa_akun_tetap_berlabel(api, db, monkeypatch):
     monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [BUNDA_ELSA])
     api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = "0188S001"
     pengguna = call(api, "GET", "/api/v1/pengguna-fkrtl", SUPER).json()["pengguna"]
@@ -261,3 +261,10 @@ def test_rotasi_kunci_oleh_super_admin(api, db):
     res = call(api, "POST", "/api/v1/pengguna-fkrtl/pin/rotasi", SUPER)
     assert res.status_code == 200 and res.json() == {"diperbarui": 2, "gagal": 0, "sisa": 0}
     assert call(api, "POST", "/api/v1/pengguna-fkrtl/pin/rotasi", ["admin"]).status_code == 403
+
+
+def test_notifikasi_atur_ulang_sandi_gagal_terlihat_di_audit(api, db):
+    db.galat["catat_notifikasi"] = RuntimeError("db mati")
+    res = call(api, "POST", "/api/v1/pengguna-fkrtl/auth0%7Cpetugas/atur-ulang-sandi", SUPER)
+    assert res.status_code == 200 and res.json()["sandi_awal"]
+    assert db.audit_middleware[-1]["target"].endswith("notifikasi_gagal")
