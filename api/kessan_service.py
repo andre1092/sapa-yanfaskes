@@ -27,7 +27,7 @@ logger = logging.getLogger("sapa-api")
 ENV_SPREADSHEET = "SAPA_KESSAN_SPREADSHEET_ID"
 ENV_GID = "SAPA_KESSAN_GID"
 ENV_GID_DB = "SAPA_KESSAN_GID_DB_FKRTL"
-# Kode PPK di db_fkrtl yang tidak ditampilkan, dipisah koma (di produksi: 0188S001). Tidak ditanam di kode.
+# Kode PPK di db_fkrtl yang tidak ditampilkan, dipisah koma. Tidak ditanam di kode.
 ENV_KODE_DIKECUALIKAN = "SAPA_KESSAN_KODE_DIKECUALIKAN"
 
 PESAN_BELUM_DIKONFIGURASI = "Data Kessan belum dikonfigurasi."
@@ -200,7 +200,7 @@ def peta_nama(db_rows: Iterable[Dict[str, str]]) -> Dict[str, str]:
 
 
 def daftar_kode(teks) -> frozenset:
-    """"0188s001, 0909R009" menjadi {"0188S001", "0909R009"}; butir kosong diabaikan."""
+    """"9999s999, 9998R998" menjadi {"9999S999", "9998R998"}; butir kosong diabaikan."""
     return frozenset(k for k in (kode_ppk(b) for b in str(teks or "").split(",")) if k)
 
 
@@ -240,7 +240,7 @@ def susun(kessan_rows: List[Dict[str, str]], db_rows: List[Dict[str, str]],
     FKRTL tanpa baris sheet pada bulan itu diberi kunjungan 0, target kosong, dan skor 100. Baris sheet berkode
     dikecualikan dibuang. Bila db_fkrtl kosong (gagal dibaca), hanya baris sheet yang dipakai.
     """
-    if isinstance(dikecualikan, str):  # "0188S001" atau "a,b": jangan diiterasi per karakter
+    if isinstance(dikecualikan, str):  # "9999S999" atau "a,b": jangan diiterasi per karakter
         dikecualikan = daftar_kode(dikecualikan)
     dikecualikan = {kode_ppk(k) for k in dikecualikan}
     nama_db = peta_nama(db_rows)

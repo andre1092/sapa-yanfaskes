@@ -1,4 +1,4 @@
-"""Faskes tanpa data di bulan tampil tidak boleh muncul di menu (perintah CEO 2026-11-30, contoh 0188S001)."""
+"""Faskes tanpa data di bulan tampil tidak boleh muncul di menu (perintah CEO 2026-11-30)."""
 import asyncio
 import importlib
 import sys
@@ -27,7 +27,7 @@ def _baris(kode, nama, tipe, bulan):
     return {**_kode(kode), **_nama(nama), "Tipe Faskes": tipe, "tipe ppk": tipe, "Nmtypeppk": tipe, "bulan": bulan}
 
 
-ROWS = [_baris("0188S001", KLINIK, "Klinik Utama", "January 2026"),
+ROWS = [_baris("9999S999", KLINIK, "Klinik Utama", "January 2026"),
         _baris("0189R001", RS, "RS Kelas C", "October 2026"),
         _baris("0189R001", RS, "RS Kelas C", "November 2026")]
 
@@ -70,12 +70,12 @@ def test_tab_00_05_08_opsi_faskes_hanya_dari_bulan_tampil(monkeypatch, fungsi, l
 
 def test_tmo_baris_non_tmo_tetap_dihitung_seperti_bi(monkeypatch):
     # CEO 2026-11-30: "Ikuti BI, tetap dihitung" (BI menampilkan faskes NON TMO dengan nilai 100).
-    rows = [{**_baris("0188S001", KLINIK, "Klinik Utama", "January 2026"), "Flagtarget": "NON TMO", "Capaian Nilai": "100"},
+    rows = [{**_baris("9999S999", KLINIK, "Klinik Utama", "January 2026"), "Flagtarget": "NON TMO", "Capaian Nilai": "100"},
             {**_baris("0189R001", RS, "RS Kelas C", "January 2026"), "Flagtarget": "TMO", "Capaian Nilai": "0"}]
     monkeypatch.setattr(kepatuhan_service, "fetch_sheet_csv", lambda sheet_id, lbl, gid=None: rows if lbl == "TMO_DATA" else [])
     kepatuhan_service.clear_kepatuhan_cache()
     hasil = kepatuhan_service.process_tmo_kepatuhan(bulan="January 2026")
-    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0188S001", "0189R001"]
+    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0189R001", "9999S999"]
     assert hasil["monthly_chart"][0]["avg_capaian"] == 50.0
     assert KLINIK in hasil["filter_options"]["nama_ppk"]
 
@@ -88,7 +88,7 @@ def _laras(kode, nama, periode):
 
 
 def test_laras_opsi_faskes_hanya_dari_periode_tampil():
-    sheets = {"per_faskes": [_laras("0188S001", KLINIK, "2026-01"), _laras("0189R001", RS, "2026-11")]}
+    sheets = {"per_faskes": [_laras("9999S999", KLINIK, "2026-01"), _laras("0189R001", RS, "2026-11")]}
     assert [o["label"] for o in build_laras_data(sheets, {})["filter_options"]["faskes"]] == [RS]  # bawaan: periode terbaru
     assert [o["label"] for o in build_laras_data(sheets, {}, bulan="2026-01")["filter_options"]["faskes"]] == [KLINIK]
 
@@ -98,15 +98,16 @@ def _rme(kode, nama, sep):
             "Jlh Sep Ritl < 7 hari": str(sep), "Jlh Sep Rjtl > 7 hari": "0", "Jlh Sep Rjtl < 7 hari": "0"}
 
 
-def test_rme_bunda_elsa_tanpa_sep_tidak_tampil_tetapi_rs_lain_bernilai_0_tetap_tampil(monkeypatch):
-    rows = [_rme("0188S001", KLINIK, 0), _rme("0188R010", "RS NU CONTOH", 0), _rme("0189R001", RS, 5)]
+def test_rme_faskes_dikecualikan_tanpa_sep_tidak_tampil_tetapi_rs_lain_bernilai_0_tetap_tampil(monkeypatch):
+    monkeypatch.setenv("SAPA_RME_SEMBUNYI_TANPA_SEP", " 9999s999 ,")
+    rows = [_rme("9999S999", KLINIK, 0), _rme("0188R010", "RS NU CONTOH", 0), _rme("0189R001", RS, 5)]
     monkeypatch.setattr(kepatuhan_service, "fetch_sheet_csv", lambda sheet_id, lbl, gid=None: rows if lbl == "RME_DATA" else [])
     kepatuhan_service.clear_kepatuhan_cache()
     hasil = kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")
-    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0188R010", "0189R001"]  # CEO: hanya Bunda Elsa
-    rows[0] = _rme("0188S001", KLINIK, 3)  # punya SEP: tampil
+    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0188R010", "0189R001"]  # hanya kode di env
+    rows[0] = _rme("9999S999", KLINIK, 3)  # punya SEP: tampil
     kepatuhan_service.clear_kepatuhan_cache()
-    assert "0188S001" in {r["kode_ppk"] for r in kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")["table_data"]}
+    assert "9999S999" in {r["kode_ppk"] for r in kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")["table_data"]}
 
 
 def test_saring_bulan_antrol_bulan_tanpa_snapshot_tetap_disaring_per_bulan(monkeypatch):
@@ -118,3 +119,12 @@ def test_saring_bulan_antrol_bulan_tanpa_snapshot_tetap_disaring_per_bulan(monke
     assert ambil("Januari 2026") == ["1/31/2026"]  # snapshot terakhir saja
     assert ambil("(All)") == ["1/31/2026", "2/28/2026"]
     assert ambil("Februari 2026", {"Januari 2026": "1/31/2026"}) == ["2/28/2026"]  # dulu: semua snapshot ikut
+
+
+def test_rme_tanpa_env_tidak_ada_faskes_disembunyikan(monkeypatch):
+    monkeypatch.delenv("SAPA_RME_SEMBUNYI_TANPA_SEP", raising=False)
+    rows = [_rme("9999S999", KLINIK, 0), _rme("0189R001", RS, 5)]
+    monkeypatch.setattr(kepatuhan_service, "fetch_sheet_csv", lambda sheet_id, lbl, gid=None: rows if lbl == "RME_DATA" else [])
+    kepatuhan_service.clear_kepatuhan_cache()
+    hasil = kepatuhan_service.process_rme_kepatuhan(bulan="January 2026")
+    assert sorted(r["kode_ppk"] for r in hasil["table_data"]) == ["0189R001", "9999S999"]
