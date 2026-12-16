@@ -18,7 +18,9 @@ from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any, Tuple
 
 from fastapi import FastAPI, HTTPException, Response, Request, Depends, Cookie, BackgroundTasks, Query
+from fastapi import Path as FastApiPath
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 import smtplib
@@ -50,6 +52,10 @@ try:
     from . import verifikasi_service
 except ImportError:
     import verifikasi_service
+try:
+    from . import profil_fkrtl
+except ImportError:
+    import profil_fkrtl
 try:
     from . import auth_bff, sesi_service, turnstile
 except ImportError:
@@ -490,22 +496,25 @@ def role_label(claims) -> str:
 WIB = timezone(timedelta(hours=7))
 
 
+def _ip_audit(request: Request) -> tuple:
+    if LOGIN_BFF:
+        # Sumber IP sama dengan login (ip_klien); tanpa IP tepercaya dicatat kosong, bukan IP infrastruktur Vercel.
+        return ip_klien(request) or "", None
+    # Flag 0: perilaku lama.
+    return request.headers.get("x-forwarded-for"), (request.client.host if request.client else None)
+
+
 @app.middleware("http")
 async def audit_middleware(request: Request, call_next):
     response = await call_next(request)
     try:
         path, query = request.url.path, request.url.query
         paksa = bool(getattr(request.state, "audit_paksa", False))
-        if paksa or audit_log.should_record(request.method, path, response.status_code, query):
+        if getattr(request.state, "audit_sudah_ditulis", False):
+            pass  # baris audit sudah ditulis dalam transaksi yang sama dengan aksinya (lihat/atur ulang PIN)
+        elif paksa or audit_log.should_record(request.method, path, response.status_code, query):
             claims = getattr(request.state, "audit_claims", None)
-            if LOGIN_BFF:
-                # Sumber IP sama dengan login (ip_klien); tanpa IP tepercaya dicatat kosong,
-                # bukan IP infrastruktur Vercel.
-                ip_diteruskan, ip_koneksi = ip_klien(request) or "", None
-            else:
-                # Flag 0: perilaku lama.
-                ip_diteruskan = request.headers.get("x-forwarded-for")
-                ip_koneksi = request.client.host if request.client else None
+            ip_diteruskan, ip_koneksi = _ip_audit(request)
             entry = audit_log.build_entry(
                 request.method, path, response.status_code, claims, role_label(claims), ip_diteruskan, ip_koneksi,
                 detail=str(getattr(request.state, "audit_detail", "") or ""),
@@ -626,7 +635,12 @@ def verifikasi_manusia(body: VerifikasiManusia, request: Request):
     return JSONResponse(headers=_NO_STORE, content=hasil)
 
 
+# Tetap tercantum di referensi faskes, tetapi tidak mendapat akun karena PKS-nya sudah berakhir.
+_FASKES_TANPA_AKUN = frozenset({"0188S001"})
+
+
 def _faskes_fkrtl() -> List[Dict[str, str]]:
+    """Semua faskes di referensi (untuk label). Faskes yang boleh diberi akun baru: _faskes_berakun_baru()."""
     rows = {}
     for r in fetch_csv_records(REF_FASKES_SPREADSHEET_ID, "REF_FASKES"):
         kode = (r.get("kode_ppk") or "").strip()
@@ -634,6 +648,10 @@ def _faskes_fkrtl() -> List[Dict[str, str]]:
             rows[kode] = {"kode_ppk": kode, "nama_ppk": (r.get("nama_ppk") or "").strip() or kode,
                           "kabupaten": (r.get("kabupaten") or "").strip(), "kelas_ppk": (r.get("kelas_ppk") or "").strip()}
     return sorted(rows.values(), key=lambda f: (f["nama_ppk"].casefold(), f["kode_ppk"]))
+
+
+def _faskes_berakun_baru(faskes: List[Dict[str, str]]) -> List[Dict[str, str]]:
+    return [f for f in faskes if f["kode_ppk"] not in _FASKES_TANPA_AKUN]
 
 
 def _klien_pengguna():
@@ -667,8 +685,9 @@ def _gagal_auth0(exc: Exception):
 
 @app.get("/api/v1/pengguna-fkrtl")
 def list_pengguna_fkrtl(user=Depends(require_super_admin_auth0)):
-    faskes = _faskes_fkrtl()
-    peta = {f["kode_ppk"]: f for f in faskes}
+    semua = _faskes_fkrtl()
+    peta = {f["kode_ppk"]: f for f in semua}
+    faskes = _faskes_berakun_baru(semua)  # pilihan faskes untuk akun baru
     client = pengguna_service.get_client()
     if client is None:
         return {"siap": False, "pakai_username": pengguna_service.pakai_username(), "pengguna": [], "faskes": faskes}
@@ -691,7 +710,7 @@ def create_pengguna_fkrtl(body: PenggunaBaru, user=Depends(require_super_admin_a
         raise HTTPException(status_code=400, detail="Nama wajib diisi (maksimal 100 karakter).")
     if not _EMAIL_RE.fullmatch(email) or len(email) > 200:
         raise HTTPException(status_code=400, detail="Format email tidak valid.")
-    faskes = {f["kode_ppk"]: f for f in _faskes_fkrtl()}
+    faskes = {f["kode_ppk"]: f for f in _faskes_berakun_baru(_faskes_fkrtl())}
     if kode not in faskes:
         raise HTTPException(status_code=400, detail="Faskes tidak ada di referensi Fasilitas Kesehatan.")
     client = _klien_pengguna()
@@ -702,6 +721,149 @@ def create_pengguna_fkrtl(body: PenggunaBaru, user=Depends(require_super_admin_a
     except Exception as exc:
         _gagal_auth0(exc)
     return JSONResponse(status_code=201, headers=_NO_STORE, content={"pengguna": akun, "sandi_awal": sandi})
+
+
+# --- PIN profil RS ---
+AUTH_TIME_CLAIM = os.environ.get("AUTH0_AUTH_TIME_CLAIM", "https://sapa-yanfaskes.com/auth_time")
+UMUR_MASUK_ULANG = 300
+PESAN_MASUK_ULANG = "Masuk ulang diperlukan sebelum melihat PIN."
+_NO_STORE_PIN = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+_PESAN_PIN = {
+    "PinLemah": (400, "PIN harus 6 angka, tidak berurutan, tidak berulang, dan bukan bagian dari kode PPK."),
+    "PinSalah": (403, "PIN lama salah."),
+    "PinTerkunci": (423, "PIN terkunci karena terlalu banyak percobaan salah."),
+    "PinBelumAda": (404, "PIN belum dibuat."),
+    "KuotaHabis": (429, "Batas melihat PIN tercapai. Coba lagi nanti."),
+    "PinTidakSiap": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
+    "PinRusak": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
+}
+
+
+def _galat_pin(exc: Exception, request: Optional[Request] = None):
+    status, pesan = _PESAN_PIN.get(type(exc).__name__, (503, "PIN belum dapat diproses. Coba lagi sebentar."))
+    if isinstance(exc, profil_fkrtl.PinSalah) and exc.sisa > 0:
+        pesan = f"PIN lama salah. Sisa {exc.sisa} percobaan."
+    if isinstance(exc, profil_fkrtl.PinTerkunci) and exc.baru and request is not None:
+        request.state.audit_detail = "pin_dikunci" if exc.sampai is not None else "pin_dikunci_tetap"
+    if status == 503:
+        logger.error("PIN profil RS gagal: %s", type(exc).__name__)  # hanya jenis galat; pesan bisa memuat PIN
+    raise HTTPException(status_code=status, detail=pesan, headers=_NO_STORE_PIN)
+
+
+def require_petugas_profil(request: Request) -> str:
+    """Petugas RS yang sudah mengganti sandi awal; kode PPK dari status akun di server, bukan dari permintaan."""
+    claims = require_auth(request)
+    if not petugas_rs_saja(claims):
+        _forbid(request, "Petugas RS")
+    _cek_wajib_ganti_sandi(request, claims)
+    kode = (_status_petugas(claims).get("kode_ppk") or "").strip().upper()
+    if not _RE_SKD_KODE.fullmatch(kode) or kode in _FASKES_TANPA_AKUN:
+        raise HTTPException(status_code=403, detail=_SK_TANPA_RS, headers=_NO_STORE_PIN)
+    return kode
+
+
+def _kode_path(kode: str) -> str:
+    if not _RE_SKD_KODE.fullmatch(kode):
+        raise HTTPException(status_code=400, detail="Kode PPK tidak sah.", headers=_NO_STORE_PIN)
+    if kode in _FASKES_TANPA_AKUN:  # tanpa I/O: tidak bergantung pada Google Sheets
+        raise HTTPException(status_code=404, detail="Faskes tidak ada di daftar faskes berakun.", headers=_NO_STORE_PIN)
+    return kode
+
+
+def _cek_masuk_ulang(claims: dict) -> None:
+    """Step-up: login Auth0 paling lama UMUR_MASUK_ULANG detik lalu (klaim auth_time dari Auth0 Action)."""
+    waktu, sekarang = claims.get(AUTH_TIME_CLAIM), time.time()
+    if isinstance(waktu, bool) or not isinstance(waktu, (int, float)) or not (sekarang - UMUR_MASUK_ULANG <= waktu <= sekarang + 60):
+        raise HTTPException(status_code=403, detail=PESAN_MASUK_ULANG, headers=_NO_STORE_PIN)
+
+
+def _entri_audit(request: Request, claims: dict, status: int) -> dict:
+    ip_diteruskan, ip_koneksi = _ip_audit(request)
+    return audit_log.build_entry(request.method, request.url.path, status, claims, role_label(claims), ip_diteruskan, ip_koneksi)
+
+
+@app.get("/api/v1/profil-rs/pin")
+async def status_pin_rs(kode: str = Depends(require_petugas_profil)):
+    try:
+        hasil = await profil_fkrtl.status_pin(kode)
+    except Exception as exc:
+        _galat_pin(exc)
+    sampai = hasil["terkunci_sampai"]
+    return JSONResponse(headers=_NO_STORE_PIN, content={**hasil, "terkunci_sampai": sampai.isoformat() if sampai else None})
+
+
+@app.put("/api/v1/profil-rs/pin")
+async def atur_pin_rs(request: Request, kode: str = Depends(require_petugas_profil)):
+    """Membuat PIN pertama, atau mengganti PIN dengan PIN lama. Isian diperiksa manual supaya galat tidak memantulkan PIN."""
+    request.state.audit_paksa = True
+    try:
+        isian = await request.json()
+    except Exception:
+        isian = None
+    if not isinstance(isian, dict) or not isinstance(isian.get("pin_baru"), str) \
+            or not isinstance(isian.get("pin_lama"), (str, type(None))):
+        raise HTTPException(status_code=400, detail="Isian PIN tidak sah.", headers=_NO_STORE_PIN)
+    try:
+        await profil_fkrtl.atur_pin(kode, isian["pin_baru"], isian.get("pin_lama"))
+    except Exception as exc:
+        _galat_pin(exc, request)
+    return Response(status_code=204, headers=_NO_STORE_PIN)
+
+
+@app.get("/api/v1/profil-rs/notifikasi")
+async def notifikasi_rs(kode: str = Depends(require_petugas_profil)):
+    try:
+        daftar = await profil_fkrtl.daftar_notifikasi(kode)
+    except Exception as exc:
+        _galat_pin(exc)
+    return JSONResponse(headers=_NO_STORE_PIN, content=jsonable_encoder(daftar))
+
+
+@app.post("/api/v1/profil-rs/notifikasi/{nid}/dibaca")
+async def notifikasi_rs_dibaca(nid: int = FastApiPath(..., ge=1, le=2**63 - 1), kode: str = Depends(require_petugas_profil)):
+    """Hanya sesi petugas RS pemilik notifikasi yang bisa menandainya dibaca (sekali)."""
+    try:
+        ada = await profil_fkrtl.tandai_dibaca(kode, nid)
+    except Exception as exc:
+        _galat_pin(exc)
+    if not ada:
+        raise HTTPException(status_code=404, detail="Notifikasi tidak ditemukan.", headers=_NO_STORE_PIN)
+    return Response(status_code=204, headers=_NO_STORE_PIN)
+
+
+@app.post("/api/v1/pengguna-fkrtl/rs/{kode}/pin/lihat")
+async def lihat_pin_rs(kode: str, request: Request, user=Depends(require_super_admin_auth0)):
+    """PIN hanya keluar bila baris audit, notifikasi RS, dan kuota sudah tertulis dalam satu transaksi."""
+    _kode_path(kode)
+    _cek_masuk_ulang(user)
+    try:
+        pin = await profil_fkrtl.lihat_pin(kode, _entri_audit(request, user, 200), "Super Admin")
+    except Exception as exc:
+        _galat_pin(exc)
+    request.state.audit_sudah_ditulis = True
+    return JSONResponse(headers=_NO_STORE_PIN, content={"pin": pin})
+
+
+@app.post("/api/v1/pengguna-fkrtl/pin/rotasi")
+async def rotasi_pin_rs(request: Request, user=Depends(require_super_admin_auth0)):
+    """Menuntaskan rotasi SAPA_PIN_KEY; setelah sisa 0, SAPA_PIN_KEY_LAMA boleh dicabut."""
+    request.state.audit_paksa = True
+    try:
+        hasil = await profil_fkrtl.enkripsi_ulang_semua()
+    except Exception as exc:
+        _galat_pin(exc)
+    return JSONResponse(headers=_NO_STORE_PIN, content=hasil)
+
+
+@app.post("/api/v1/pengguna-fkrtl/rs/{kode}/pin/atur-ulang")
+async def atur_ulang_pin_rs(kode: str, request: Request, user=Depends(require_super_admin_auth0)):
+    _kode_path(kode)
+    try:
+        await profil_fkrtl.atur_ulang_pin(kode, _entri_audit(request, user, 204), "Super Admin")
+    except Exception as exc:
+        _galat_pin(exc)
+    request.state.audit_sudah_ditulis = True
+    return Response(status_code=204, headers=_NO_STORE_PIN)
 
 
 @app.post("/api/v1/pengguna-fkrtl/{user_id}/username")
@@ -727,14 +889,22 @@ def isi_username_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_a
 
 
 @app.post("/api/v1/pengguna-fkrtl/{user_id}/atur-ulang-sandi")
-def reset_sandi_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_auth0)):
+async def reset_sandi_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_auth0)):
+    from starlette.concurrency import run_in_threadpool
+
     client = _klien_pengguna()
-    _petugas_atau_404(client, user_id)
+    akun = await run_in_threadpool(_petugas_atau_404, client, user_id)
     try:
-        sandi = pengguna_service.atur_ulang_sandi(client, user_id)
+        sandi = await run_in_threadpool(pengguna_service.atur_ulang_sandi, client, user_id)
     except Exception as exc:
         _gagal_auth0(exc)
-    sesi_dihapus = pengguna_service.akhiri_sesi(client, user_id)
+    sesi_dihapus = await run_in_threadpool(pengguna_service.akhiri_sesi, client, user_id)
+    try:  # sandi sudah diatur ulang; pemberitahuan tidak boleh menggagalkan respons yang memuat sandi awal
+        kode = str((akun.get("app_metadata") or {}).get("kode_ppk") or "").strip().upper()
+        if _RE_SKD_KODE.fullmatch(kode):
+            await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", "Super Admin")
+    except Exception as exc:
+        logger.error("Pemberitahuan atur ulang sandi gagal: %s", type(exc).__name__)
     return JSONResponse(headers=_NO_STORE, content={"sandi_awal": sandi, "sesi_dihapus": sesi_dihapus})
 
 
