@@ -279,18 +279,18 @@ def test_kode_dikecualikan_tanpa_baris_pengisi_tetapi_tampil_bila_ada_data():
 
 
 def test_kode_dikecualikan_tanpa_kunjungan_dan_target_dibuang_bukan_baris_rusak(caplog):
-    teks = KESSAN_CSV + ("0188S001,KLINIK CONTOH,0,,,100,November 2026,Lumajang,\n"
-                         "0188S001,KLINIK CONTOH,,0,,100,October 2026,Lumajang,\n"
-                         "0188S001,KLINIK CONTOH,0,30,0.00%,0,January 2026,Lumajang,\n")
+    teks = KESSAN_CSV + ("9999S999,KLINIK CONTOH,0,,,100,November 2026,Lumajang,\n"
+                         "9999S999,KLINIK CONTOH,,0,,100,October 2026,Lumajang,\n"
+                         "9999S999,KLINIK CONTOH,0,30,0.00%,0,January 2026,Lumajang,\n")
     with caplog.at_level(logging.WARNING, logger="sapa-api"):
-        data = ks.susun(ks.baca_csv(teks), [], dikecualikan={"0188S001"})
-    assert [b["bulan"] for b in data["baris"] if b["kode_ppk"] == "0188S001"] == ["2026-01"]  # target 30: ada data
+        data = ks.susun(ks.baca_csv(teks), [], dikecualikan={"9999S999"})
+    assert [b["bulan"] for b in data["baris"] if b["kode_ppk"] == "9999S999"] == ["2026-01"]  # target 30: ada data
     assert "dibuang" not in caplog.text
 
 
 @pytest.mark.parametrize("teks,hasil", [
-    (None, frozenset()), ("", frozenset()), (" , ", frozenset()), ("0188S001", frozenset({"0188S001"})),
-    (" 0188s001 , 0909R009,", frozenset({"0188S001", "0909R009"})),
+    (None, frozenset()), ("", frozenset()), (" , ", frozenset()), ("9999S999", frozenset({"9999S999"})),
+    (" 9999s999 , 9998R998,", frozenset({"9999S999", "9998R998"})),
 ])
 def test_kode_dikecualikan_dari_env(monkeypatch, teks, hasil):
     if teks is None:

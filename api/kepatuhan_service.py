@@ -2,6 +2,7 @@ import io
 import csv
 import time
 import logging
+import os
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
@@ -27,9 +28,13 @@ REF_FASKES_SPREADSHEET_ID = "17562YXR6wJq8Az6ibi40_fwsmzdnzaqCorytQTnnWxs"
 # Nilai akhir kepatuhan FKRTL dihitung Patuh mulai dari angka ini.
 AMBANG_PATUH_NILAI_AKHIR = 70.0
 
-# RME: faskes yang disembunyikan bila semua SEP-nya 0 (CEO 2026-11-30: hanya Bunda Elsa; RS lain bernilai 0 tetap tampil).
-# shortcut: daftar ditulis di kode untuk satu kode; pindahkan ke env seperti pengecualian Kessan bila kodenya bertambah.
-KODE_SEMBUNYI_RME_TANPA_SEP = {"0188S001"}
+# RME: kode PPK (dipisah koma) yang disembunyikan bila semua SEP-nya 0; RS lain bernilai 0 tetap tampil.
+# Diisi di pengaturan Vercel, tidak ditanam di kode; kosong berarti tidak ada yang disembunyikan.
+ENV_RME_SEMBUNYI_TANPA_SEP = "SAPA_RME_SEMBUNYI_TANPA_SEP"
+
+
+def _kode_sembunyi_rme_tanpa_sep() -> frozenset:
+    return frozenset(k.strip().upper() for k in os.environ.get(ENV_RME_SEMBUNYI_TANPA_SEP, "").split(",") if k.strip())
 
 MONTH_ORDER = [
     "January 2026", "February 2026", "March 2026",
@@ -800,6 +805,7 @@ def process_rme_kepatuhan(
 ) -> Dict[str, Any]:
     raw = fetch_sheet_csv(RME_SPREADSHEET_ID, "RME_DATA")
     ref = get_ref_lookup()
+    sembunyi_tanpa_sep = _kode_sembunyi_rme_tanpa_sep()
 
     joined = []
     for r in raw:
@@ -830,7 +836,7 @@ def process_rme_kepatuhan(
 
         is_met = capaian >= 100.0
         tot_all = ritl_lt7 + ritl_gt7 + rjtl_lt7 + rjtl_gt7
-        if tot_all == 0 and k in KODE_SEMBUNYI_RME_TANPA_SEP:
+        if tot_all == 0 and k in sembunyi_tanpa_sep:
             continue
         tot_lt7 = ritl_lt7 + rjtl_lt7
         persen_rme = round((tot_lt7 / tot_all * 100), 1) if tot_all > 0 else (100.0 if capaian >= 100 else capaian)
