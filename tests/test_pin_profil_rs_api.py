@@ -211,25 +211,30 @@ def test_id_notifikasi_di_luar_rentang_bukan_503(api, db, nid):
     assert db.panggil == []
 
 
-BUNDA_ELSA = {"kode_ppk": "0188S001", "nama_ppk": "KLINIK BERSALIN BUNDA ELSA", "kabupaten": "Lumajang", "kelas_ppk": "KU"}
+TANPA_AKUN = {"kode_ppk": "9999S999", "nama_ppk": "KLINIK CONTOH", "kabupaten": "Contoh", "kelas_ppk": "D"}
 
 
-def test_faskes_tanpa_akun_tidak_bisa_diberi_akun(api, db, monkeypatch):
-    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [BUNDA_ELSA])
+@pytest.fixture
+def dikecualikan(monkeypatch):
+    monkeypatch.setenv("SAPA_FASKES_TANPA_AKUN", " 9999s999 ,")
+
+
+def test_faskes_tanpa_akun_tidak_bisa_diberi_akun(api, db, monkeypatch, dikecualikan):
+    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [TANPA_AKUN])
     daftar = call(api, "GET", "/api/v1/pengguna-fkrtl", SUPER).json()["faskes"]
-    assert "0188S001" not in {f["kode_ppk"] for f in daftar} and len(daftar) == len(REF)
-    res = call(api, "POST", "/api/v1/pengguna-fkrtl", SUPER, body={"nama": "Petugas", "email": "p@rs.test", "kode_ppk": "0188S001"})
+    assert "9999S999" not in {f["kode_ppk"] for f in daftar} and len(daftar) == len(REF)
+    res = call(api, "POST", "/api/v1/pengguna-fkrtl", SUPER, body={"nama": "Petugas", "email": "p@rs.test", "kode_ppk": "9999S999"})
     assert res.status_code == 400
-    for path in ("/api/v1/pengguna-fkrtl/rs/0188S001/pin/lihat", "/api/v1/pengguna-fkrtl/rs/0188S001/pin/atur-ulang"):
+    for path in ("/api/v1/pengguna-fkrtl/rs/9999S999/pin/lihat", "/api/v1/pengguna-fkrtl/rs/9999S999/pin/atur-ulang"):
         assert call(api, "POST", path, SUPER, **segar(api)).status_code == 404
     assert db.panggil == []
 
 
-def test_akun_lama_faskes_tanpa_akun_tetap_berlabel(api, db, monkeypatch):
-    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [BUNDA_ELSA])
-    api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = "0188S001"
+def test_akun_lama_faskes_tanpa_akun_tetap_berlabel(api, db, monkeypatch, dikecualikan):
+    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [TANPA_AKUN])
+    api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = "9999S999"
     pengguna = call(api, "GET", "/api/v1/pengguna-fkrtl", SUPER).json()["pengguna"]
-    assert next(p for p in pengguna if p["kode_ppk"] == "0188S001")["faskes"]["nama_ppk"] == BUNDA_ELSA["nama_ppk"]
+    assert next(p for p in pengguna if p["kode_ppk"] == "9999S999")["faskes"]["nama_ppk"] == TANPA_AKUN["nama_ppk"]
 
 
 def test_pemeriksaan_kode_tanpa_google_sheets(api, db, monkeypatch):
@@ -246,9 +251,9 @@ def test_atur_ulang_sandi_tetap_200_bila_metadata_aneh(api, db):
     assert res.status_code == 200 and res.json()["sandi_awal"]
 
 
-def test_petugas_faskes_tanpa_akun_ditolak(api, db, monkeypatch):
-    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [BUNDA_ELSA])
-    api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = "0188S001"
+def test_petugas_faskes_tanpa_akun_ditolak(api, db, monkeypatch, dikecualikan):
+    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [TANPA_AKUN])
+    api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = "9999S999"
     assert call(api, "GET", "/api/v1/profil-rs/pin", PETUGAS, sub="auth0|petugas").status_code == 403
 
 
@@ -268,3 +273,11 @@ def test_notifikasi_atur_ulang_sandi_gagal_terlihat_di_audit(api, db):
     res = call(api, "POST", "/api/v1/pengguna-fkrtl/auth0%7Cpetugas/atur-ulang-sandi", SUPER)
     assert res.status_code == 200 and res.json()["sandi_awal"]
     assert db.audit_middleware[-1]["target"].endswith("notifikasi_gagal")
+
+
+def test_tanpa_env_tidak_ada_faskes_dikecualikan(api, db, monkeypatch):
+    monkeypatch.delenv("SAPA_FASKES_TANPA_AKUN", raising=False)
+    monkeypatch.setattr(api, "fetch_csv_records", lambda *a, **k: REF + [TANPA_AKUN])
+    daftar = call(api, "GET", "/api/v1/pengguna-fkrtl", SUPER).json()["faskes"]
+    assert "9999S999" in {f["kode_ppk"] for f in daftar}
+    assert call(api, "POST", "/api/v1/pengguna-fkrtl/rs/9999S999/pin/lihat", SUPER, **segar(api)).status_code == 200

@@ -635,8 +635,13 @@ def verifikasi_manusia(body: VerifikasiManusia, request: Request):
     return JSONResponse(headers=_NO_STORE, content=hasil)
 
 
-# Tercantum di referensi faskes, tetapi tidak diberi akun petugas atau profil (keputusan pemilik).
-_FASKES_TANPA_AKUN = frozenset({"0188S001"})
+# Kode PPK (dipisah koma) yang tercantum di referensi faskes tetapi tidak diberi akun petugas atau profil.
+# Diisi di pengaturan Vercel, tidak ditanam di kode; kosong berarti tidak ada pengecualian.
+ENV_FASKES_TANPA_AKUN = "SAPA_FASKES_TANPA_AKUN"
+
+
+def _faskes_tanpa_akun() -> frozenset:
+    return kessan_service.daftar_kode(os.environ.get(ENV_FASKES_TANPA_AKUN))
 
 
 def _faskes_fkrtl() -> List[Dict[str, str]]:
@@ -651,7 +656,8 @@ def _faskes_fkrtl() -> List[Dict[str, str]]:
 
 
 def _faskes_berakun_baru(faskes: List[Dict[str, str]]) -> List[Dict[str, str]]:
-    return [f for f in faskes if f["kode_ppk"] not in _FASKES_TANPA_AKUN]
+    tanpa_akun = _faskes_tanpa_akun()
+    return [f for f in faskes if f["kode_ppk"] not in tanpa_akun]
 
 
 def _klien_pengguna():
@@ -757,7 +763,7 @@ def require_petugas_profil(request: Request) -> str:
         _forbid(request, "Petugas RS")
     _cek_wajib_ganti_sandi(request, claims)
     kode = (_status_petugas(claims).get("kode_ppk") or "").strip().upper()
-    if not _RE_SKD_KODE.fullmatch(kode) or kode in _FASKES_TANPA_AKUN:
+    if not _RE_SKD_KODE.fullmatch(kode) or kode in _faskes_tanpa_akun():
         raise HTTPException(status_code=403, detail=_SK_TANPA_RS, headers=_NO_STORE_PIN)
     return kode
 
@@ -765,7 +771,7 @@ def require_petugas_profil(request: Request) -> str:
 def _kode_path(kode: str) -> str:
     if not _RE_SKD_KODE.fullmatch(kode):
         raise HTTPException(status_code=400, detail="Kode PPK tidak sah.", headers=_NO_STORE_PIN)
-    if kode in _FASKES_TANPA_AKUN:  # tanpa I/O: tidak bergantung pada Google Sheets
+    if kode in _faskes_tanpa_akun():  # tanpa I/O: tidak bergantung pada Google Sheets
         raise HTTPException(status_code=404, detail="Faskes tidak ada di daftar faskes berakun.", headers=_NO_STORE_PIN)
     return kode
 
