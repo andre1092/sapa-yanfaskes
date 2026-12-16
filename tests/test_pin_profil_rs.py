@@ -133,7 +133,8 @@ def _jalan(coro):
 
 
 def test_pin_pertama_lalu_ganti_butuh_pin_lama(db):
-    assert _jalan(pf.status_pin(KODE)) == {"pin_ada": False, "terkunci_sampai": None, "kunci_tetap": False}
+    assert _jalan(pf.status_pin(KODE)) == {"pin_ada": False, "terkunci_sampai": None, "kunci_tetap": False,
+                                           "aktif_sejak": None, "siap": True}
     _jalan(pf.atur_pin(KODE, "482913", None))
     assert _jalan(pf.status_pin(KODE))["pin_ada"]
     with pytest.raises(pf.PinSalah):
@@ -182,7 +183,8 @@ def test_tiga_kali_terkunci_dalam_sehari_menjadi_kunci_tetap(db):
     with pytest.raises(pf.PinTerkunci):
         _jalan(pf.verifikasi_pin(KODE, "482913"))
     _jalan(pf.atur_ulang_pin(KODE, AUDIT, "Super Admin"))
-    assert _jalan(pf.status_pin(KODE)) == {"pin_ada": False, "terkunci_sampai": None, "kunci_tetap": False}
+    assert _jalan(pf.status_pin(KODE)) == {"pin_ada": False, "terkunci_sampai": None, "kunci_tetap": False,
+                                           "aktif_sejak": None, "siap": True}
 
 
 def test_lihat_pin_menulis_audit_dan_notifikasi_dalam_satu_transaksi(db):
