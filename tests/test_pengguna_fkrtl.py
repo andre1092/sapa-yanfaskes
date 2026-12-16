@@ -334,3 +334,14 @@ def test_mengaktifkan_kembali_tidak_mengakhiri_sesi(api):
     res = call(api, "PATCH", "/api/v1/pengguna-fkrtl/auth0%7Cpetugas", ["super_admin"], body={"aktif": True})
     assert res.status_code == 200 and "sesi_dihapus" not in res.json()
     assert not [c for c in api.fake.calls if c[0] == "DELETE"]
+
+
+def test_ekspor_petugas_wajib_ganti_sandi_ditolak(api):
+    api.fake.users["auth0|petugas"]["app_metadata"]["wajib_ganti_sandi"] = True
+    assert call(api, "GET", "/api/v1/fkrtl-export?type=faskes", PETUGAS, sub="auth0|petugas").status_code == 403
+
+
+@pytest.mark.parametrize("kode", ["", "bukan-kode"])
+def test_ekspor_petugas_tanpa_kode_ppk_sah_ditolak(api, kode):
+    api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = kode
+    assert call(api, "GET", "/api/v1/fkrtl-export?type=poli", PETUGAS, sub="auth0|petugas").status_code == 403
