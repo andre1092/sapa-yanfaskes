@@ -350,3 +350,11 @@ def test_kirim_email_benar_bila_sendmail_sukses_walau_quit_gagal(api, monkeypatc
     monkeypatch.setattr(_SMTP, "gagal", gagal)
     monkeypatch.setattr(api.smtplib, "SMTP", _SMTP)
     assert api._kirim_email("a@rs.test", "s", "<p>i</p>") is hasil
+
+
+@pytest.mark.parametrize("email", ["a@b.com\x1fx.co", "(c)a@b.com", "a\x00b@c.com", "a,b@c.com"])
+def test_email_yang_dinormalkan_smtplib_ditolak_400(api, pr, email):
+    assert petugas(api, "POST", "/api/v1/profil-rs/email", {"email": email, "pin": "482913"}).status_code == 400
+    assert call(api, "POST", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email", SUPER, body={"email": email}).status_code == 400
+    assert petugas(api, "PUT", "/api/v1/profil-rs", {**ISIAN, "pic_email": email}).status_code == 400
+    assert pr.panggil == [] and pr.email == []
