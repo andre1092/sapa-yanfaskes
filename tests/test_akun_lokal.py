@@ -1160,9 +1160,10 @@ def test_status_akun_tanpa_auth0_saat_flag_1(bff, monkeypatch):
 
 # --- menyusuri app.routes ------------------------------------------------------------------------
 
+# /api/v1/profil-rs/email/konfirmasi: dibuka dari tautan email tanpa sesi; penjaganya token sekali pakai (test_profil_faskes.py).
 TERBUKA = {"/", "/api", "/api/index.py", "/api/v1/health", "/health", "/api/v2/tenants/{tenant_id}/Users",
            "/api/v1/verifikasi-manusia", "/api/v1/auth/mode", "/api/v1/auth/masuk", "/api/v1/auth/sesi",
-           "/api/v1/auth/keluar", "/api/v1/auth/siap", "/api/v1/auth/siapkan-akun"}
+           "/api/v1/auth/keluar", "/api/v1/auth/siap", "/api/v1/auth/siapkan-akun", "/api/v1/profil-rs/email/konfirmasi"}
 JALUR_FITUR_AUTH0 = {"/api/v1/pengguna-fkrtl", "/api/v1/pengguna-fkrtl/{user_id}/username",
                      "/api/v1/pengguna-fkrtl/{user_id}/atur-ulang-sandi", "/api/v1/pengguna-fkrtl/{user_id}/undangan",
                      "/api/v1/pengguna-fkrtl/{user_id}", "/api/v1/akun/ganti-sandi"}

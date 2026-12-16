@@ -112,8 +112,10 @@ def test_every_data_route_requires_a_role(api):
     # /api/v1/verifikasi-manusia dipanggil di tengah login, sebelum ada token SAPA. Penjaganya
     # session_token bertanda tangan dari Action Auth0 (tes di test_verifikasi_manusia.py).
     # /api/v1/auth/mode hanya menjawab mode login ({"bff": bool}) dan dibaca sebelum pengguna masuk.
+    # /api/v1/profil-rs/email/konfirmasi dibuka dari tautan di email faskes; pemilik kotak surat belum tentu punya
+    # akun SAPA. Penjaganya token acak 256 bit, sekali pakai, 30 menit (test_profil_faskes.py).
     open_routes = {"/", "/api", "/api/index.py", "/api/v1/health", "/health", "/api/v2/tenants/{tenant_id}/Users",
-                   "/api/v1/verifikasi-manusia", "/api/v1/auth/mode"}
+                   "/api/v1/verifikasi-manusia", "/api/v1/auth/mode", "/api/v1/profil-rs/email/konfirmasi"}
     # Login satu halaman (hanya ada bila SAPA_LOGIN_BFF=1) memang terbuka sebelum masuk; penjaganya sendiri
     # diuji di test_auth_bff.py: /masuk (CSRF, Turnstile, pembatas), /sesi (hanya status sesi pemanggil),
     # /keluar (CSRF, hanya sesi pemanggil), /siap (rincian hanya untuk Super Admin).
