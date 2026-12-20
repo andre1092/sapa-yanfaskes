@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo } from 'react';
 import { HeroUIAgent, createToolHelper, useAgent, type GetAuthToken } from '@heroui/agent';
 import { z } from '@heroui/agent/zod';
 import { useMediaQuery, useTheme } from '@mui/material';
@@ -60,9 +60,9 @@ function ConnectedAssistant({ agentId, onNavigate }: { agentId: string; onNaviga
     return { token: credential.token, expiresAt: credential.expiresAt };
   }, []);
 
-  useEffect(() => useAuthStore.subscribe((state, previous) => {
-    if (!state.isAuthenticated || state.user?.sub !== previous.user?.sub) shutdown();
-  }), [shutdown]);
+  // Keluar, sesi berakhir, dan ganti akun melepas komponen ini. Harus layout effect: setelah HeroUIAgent dilepas, shutdown diabaikan.
+  // Tanpa dependensi: shutdown berganti identitas saat asisten siap, dan itu bukan akhir sesi.
+  useLayoutEffect(() => shutdown, []);
 
   const context = useMemo<AssistantContext>(() => ({
     page: () => ({ route: window.location.pathname }),
