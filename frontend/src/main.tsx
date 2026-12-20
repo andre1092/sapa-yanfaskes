@@ -25,7 +25,8 @@ try {
 // Inisialisasi preferensi tema (Light/Dark/System)
 useThemeStore.getState().initTheme()
 
-const queryClient = new QueryClient()
+// Bawaan react-query menahan mutasi saat luring lalu mengirimnya sendiri ketika daring (misalnya melihat atau me-reset PIN).
+const queryClient = new QueryClient({ defaultOptions: { mutations: { networkMode: 'always' } } })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

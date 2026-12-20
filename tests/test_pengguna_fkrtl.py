@@ -387,6 +387,12 @@ def test_tautan_sandi_dikirim_hanya_ke_email_faskes(api, faskes_berprofil):
     assert api.notifikasi == [("0114R001", "sandi_tautan_dikirim", "Super Admin CEO untuk akun Petugas Soebandi")]
 
 
+def test_nama_akun_petugas_berupa_email_tidak_ditulis_di_pemberitahuan(api, faskes_berprofil):
+    api.fake.users["auth0|petugas"]["name"] = "petugas@rs.test"
+    assert call(api, "POST", TAUTAN_SANDI, ["super_admin"]).status_code == 200
+    assert api.notifikasi == [("0114R001", "sandi_tautan_dikirim", "Super Admin CEO")]
+
+
 def test_tautan_sandi_ditolak_tanpa_email_faskes(api, faskes_berprofil):
     faskes_berprofil["email_faskes"] = None
     res = call(api, "POST", TAUTAN_SANDI, ["super_admin"])

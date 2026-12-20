@@ -27,9 +27,7 @@ export function KonfirmasiEmail() {
   // Dibaca saat render pertama; hash dihapus di efek supaya token tidak tertinggal di riwayat browser.
   const [token] = useState(() => tokenDariHash(window.location.hash));
   const [hasil, setHasil] = useState<Hasil | null>(token ? null : { keadaan: 'tanpa_token', emailBaru: '' });
-  const [percobaan, setPercobaan] = useState(0);
-  // Token sekali pakai: efek ganda StrictMode memakai janji yang sama, bukan POST kedua.
-  const kiriman = useRef<Promise<Hasil> | null>(null);
+  const [mengirim, setMengirim] = useState(false);
   const judul = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -39,16 +37,24 @@ export function KonfirmasiEmail() {
     window.addEventListener('hashchange', muatUlang);
     return () => window.removeEventListener('hashchange', muatUlang);
   }, []);
-  useEffect(() => {
+  // Hanya lewat klik: pemindai tautan email yang membuka halaman ini tidak boleh ikut mengonfirmasi.
+  const konfirmasi = async () => {
     if (!token) return;
-    let aktif = true;
-    kiriman.current ??= kirimPost('/api/v1/profil-rs/email/konfirmasi', { token }).then(bacaJawabanKonfirmasi);
-    void kiriman.current.then(h => { if (aktif) setHasil(h); });
-    return () => { aktif = false; };
-  }, [token, percobaan]);
+    setHasil(null);
+    setMengirim(true);
+    setHasil(bacaJawabanKonfirmasi(await kirimPost('/api/v1/profil-rs/email/konfirmasi', { token })));
+    setMengirim(false);
+  };
   useEffect(() => { if (hasil) judul.current?.focus(); }, [hasil]);
 
-  if (!hasil) return <Kartu><Menunggu teks="Mengganti email faskes…" /></Kartu>;
+  if (mengirim) return <Kartu><Menunggu teks="Mengganti email faskes…" /></Kartu>;
+  if (!hasil) return <Kartu>
+    <Stack spacing={2.5} sx={{ width: '100%' }}>
+      <Typography component="h1" variant="h2" sx={JUDUL}>Konfirmasi email faskes</Typography>
+      <Typography sx={{ color: WARNA.teks, textAlign: 'center' }}>Tekan tombol di bawah untuk memakai alamat ini sebagai email faskes di SAPA. Bila Anda tidak memintanya, tutup halaman ini.</Typography>
+      <Button fullWidth size="large" variant="contained" onClick={() => void konfirmasi()} sx={TOMBOL}>Konfirmasi email</Button>
+    </Stack>
+  </Kartu>;
   const { keadaan } = hasil;
   return <Kartu>
     <Stack spacing={2.5} sx={{ width: '100%' }}>
@@ -59,7 +65,7 @@ export function KonfirmasiEmail() {
           ? <Box id="hasil-konfirmasi" role="alert"><Alert role="presentation" severity="error" sx={ALERT_GALAT}>{TEKS.galat}</Alert></Box>
           : <Typography id="hasil-konfirmasi" role="status" sx={{ color: WARNA.teks, textAlign: 'center' }}>{TEKS[keadaan]}</Typography>}
       {keadaan === 'galat'
-        ? <Button fullWidth size="large" variant="contained" onClick={() => { kiriman.current = null; setHasil(null); setPercobaan(n => n + 1); }} sx={TOMBOL}>Coba lagi</Button>
+        ? <Button fullWidth size="large" variant="contained" onClick={() => void konfirmasi()} sx={TOMBOL}>Coba lagi</Button>
         : <Button fullWidth size="large" variant="contained" href={RUTE_PROFIL} sx={TOMBOL}>Ke profil faskes</Button>}
     </Stack>
   </Kartu>;

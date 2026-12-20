@@ -27,6 +27,9 @@ export function mapAuth0User(user: User, rolesClaim?: string): AuthUser | null {
 type TokenGetter = () => Promise<string>;
 let tokenGetter: TokenGetter | null = null;
 let logoutHandler: (() => void) | null = null;
+/** Akun setelah login ulang harus sama dengan sebelumnya; identitas yang tidak diketahui dianggap berbeda. */
+export const akunSama = (lama: string | undefined, baru: string | undefined) => Boolean(lama) && lama === baru;
+
 export function registerAuthSession(getToken: TokenGetter, logout: () => void): () => void {
   tokenGetter = getToken;
   logoutHandler = logout;

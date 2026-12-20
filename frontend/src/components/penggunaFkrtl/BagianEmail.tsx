@@ -89,7 +89,7 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
       <Box component="form" noValidate onSubmit={event => { event.preventDefault(); submit(); }}>
         <DialogTitle id="ganti-email-judul">{judul}</DialogTitle>
         <DialogContent>
-          <DialogContentText sx={{ mb: 2 }}>Tautan konfirmasi dikirim ke email baru dan berlaku 30 menit. {email && 'Email lama tetap berlaku sampai tautan itu dibuka, lalu menerima pemberitahuan. '}Permintaan ini dicatat di log dan diberitahukan ke faskes.</DialogContentText>
+          <DialogContentText sx={{ mb: 2 }}>Tautan konfirmasi dikirim ke email baru dan berlaku 30 menit. {email && 'Email lama tetap berlaku sampai email baru dikonfirmasi, lalu menerima pemberitahuan. '}Permintaan ini dicatat di log dan diberitahukan ke faskes.</DialogContentText>
           <TextField inputRef={refIsian} autoFocus fullWidth required type="email" label="Email baru" value={isian} autoComplete="off" error={Boolean(galatField)} helperText={galatField} onChange={event => { setIsian(event.target.value); setGalatField(''); }} slotProps={{ htmlInput: { maxLength: 254 } }} />
           {permintaan && !permintaan.kedaluwarsa_lewat && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Tautan yang sudah dikirim tidak berlaku lagi setelah tautan baru dikirim.</Typography>}
           {galat && <Alert severity="error" sx={{ mt: 2 }}>{galat}</Alert>}

@@ -5,12 +5,18 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./session.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { akunSama, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 globalThis.window = { location: { origin: 'https://sapa.example' } };
 
 test('return path permits local routes and rejects external or ambiguous redirects', () => {
   assert.equal(safeReturnTo('/dashboard?view=rs#table'), '/dashboard?view=rs#table');
   for (const path of ['https://evil.example', '//evil.example', '/\\evil.example', '/\nevil.example', undefined]) assert.equal(safeReturnTo(path), '/');
+});
+test('login ulang hanya sah untuk akun yang sama; identitas yang tidak diketahui dianggap berbeda', () => {
+  assert.equal(akunSama('auth0|1', 'auth0|1'), true);
+  assert.equal(akunSama('auth0|1', 'auth0|2'), false);
+  assert.equal(akunSama('auth0|1', undefined), false);
+  assert.equal(akunSama(undefined, undefined), false);
 });
 test('roles require a configured HTTPS namespace and known role; identity requires sub', () => {
   assert.equal(mapAuth0User({ name: 'Local administrator' }), null);

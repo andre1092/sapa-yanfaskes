@@ -6,8 +6,8 @@ export type ModeHalaman = 'memeriksa' | 'auth0' | 'bff' | 'galat';
 export type ProfilSesi = { nama?: string; email?: string; foto?: string };
 /** Keluar mode bff: menunggu jawaban server, atau gagal dengan sesi yang masih berlaku. */
 export type KeadaanKeluar = { menunggu: boolean; galat: string | null };
-/** Hasil masuk ulang (step-up); 'diblokir': popup ditolak browser, halaman sedang pindah ke login Auth0. */
-export type HasilMasukUlang = 'berhasil' | 'dibatalkan' | 'diblokir' | 'gagal';
+/** Hasil masuk ulang (step-up); 'akun_lain': yang masuk bukan akun semula; 'diblokir': popup ditolak browser, halaman sedang pindah ke login Auth0. */
+export type HasilMasukUlang = 'berhasil' | 'akun_lain' | 'dibatalkan' | 'diblokir' | 'gagal';
 export type SessionContext = {
   ready: boolean; authenticated: boolean; configured: boolean; error: string | null; login: () => Promise<void>;
   mode: ModeHalaman;

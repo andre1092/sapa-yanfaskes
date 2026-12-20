@@ -40,6 +40,7 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
   const [menungguMasuk, setMenungguMasuk] = useState(false);
   const [galat, setGalat] = useState('');
   const bagian = useRef<HTMLElement>(null);
+  const terpasang = useRef(false);
   const baruDireset = useRef(false);
   const tombolMata = useRef<HTMLButtonElement>(null);
   const tombolSembunyi = useRef<HTMLButtonElement>(null);
@@ -48,13 +49,13 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
 
   const lihat = useMutation({
     mutationFn: async () => {
-      const { data } = await apiClient.post<{ pin: string }>(`${url}/lihat`);
+      const { data } = await apiClient.post<{ pin: string }>(`${url}/lihat`, undefined, { timeout: 30000 });
       setSisa(DETIK_TAMPIL);
       setPinTampil(data.pin);
     },
   });
   const aturUlang = useMutation({
-    mutationFn: async () => apiClient.post(`${url}/atur-ulang`),
+    mutationFn: async () => apiClient.post(`${url}/atur-ulang`, undefined, { timeout: 30000 }),
     onSuccess: () => {
       setPinTampil(null);
       setDialog(null);
@@ -97,9 +98,21 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
     setMenungguMasuk(true);
     const hasil = await sesi.masukUlang(`/pengguna-fkrtl?tampilan=faskes&faskes=${encodeURIComponent(kode)}&lihat-pin=1`);
     setMenungguMasuk(false);
+    if (hasil === 'akun_lain') {
+      setDialog(null);
+      onKabar({ jenis: 'error', teks: 'Anda masuk dengan akun lain, jadi PIN tidak dibuka. SAPA kini memakai akun tersebut.' });
+      return;
+    }
+    // Layar sudah ditinggalkan: melihat PIN hanya akan memakai kuota dan memberi tahu faskes tanpa PIN tampil.
+    if (!terpasang.current) return;
     if (hasil === 'berhasil') bukaPin(true);
     else setPesanDialog(TEKS_HASIL[hasil]);
   };
+
+  useEffect(() => {
+    terpasang.current = true;
+    return () => { terpasang.current = false; };
+  }, []);
 
   useEffect(() => {
     if (tawarkanLihat) onTawaranSelesai();

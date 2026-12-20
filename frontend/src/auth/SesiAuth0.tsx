@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Auth0Provider, PopupCancelledError, PopupOpenError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
-import { mapAuth0User, registerAuthSession, safeReturnTo } from './session';
+import { akunSama, mapAuth0User, registerAuthSession, safeReturnTo } from './session';
 import { alamatSetelahMasuk, tujuanSetelahMasuk } from '../lib/halamanAwal';
 
 import { Context, type HasilMasukUlang } from './useSession';
@@ -10,7 +11,8 @@ import { Context, type HasilMasukUlang } from './useSession';
 // GET /api/v1/auth/mode menjawab bff=false, sehingga SDK Auth0 tidak ikut di mode bff.
 
 function SessionBridge({ children }: { children: ReactNode }) {
-  const { isLoading, isAuthenticated, user, error, loginWithRedirect, getAccessTokenSilently, getAccessTokenWithPopup, logout } = useAuth0();
+  const { isLoading, isAuthenticated, user, error, loginWithRedirect, getAccessTokenSilently, getAccessTokenWithPopup, getIdTokenClaims, logout } = useAuth0();
+  const queryClient = useQueryClient();
   const [loginError, setLoginError] = useState<string | null>(null);
   useEffect(() => {
     const mappedUser = !isLoading && isAuthenticated && user ? mapAuth0User(user, import.meta.env.VITE_AUTH0_ROLES_CLAIM || 'https://sapa-yanfaskes.com/roles') : null;
@@ -33,7 +35,10 @@ function SessionBridge({ children }: { children: ReactNode }) {
     const authorizationParams = { prompt: 'login' as const, max_age: 0 };
     try {
       await getAccessTokenWithPopup({ authorizationParams }, { timeoutInSeconds: 300 });
-      return 'berhasil';
+      if (akunSama(user?.sub, (await getIdTokenClaims())?.sub)) return 'berhasil';
+      // Sesi kini milik akun lain: data akun semula tidak boleh tertinggal di layar atau cache.
+      void queryClient.resetQueries();
+      return 'akun_lain';
     } catch (galat) {
       if (galat instanceof PopupCancelledError) return 'dibatalkan';
       if (!(galat instanceof PopupOpenError)) return 'gagal';

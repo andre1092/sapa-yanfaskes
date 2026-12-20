@@ -793,7 +793,7 @@ def _oleh_super_admin(claims: dict) -> str:
 def _oleh_untuk_akun(claims: dict, akun: dict) -> str:
     """Pemberitahuan sandi menyebut juga akun petugasnya; tabel notifikasi hanya punya satu kolom pelaku."""
     nama = str(akun.get("name") or "").strip()
-    return _oleh_super_admin(claims) + (f" untuk akun {nama}" if nama else "")
+    return _oleh_super_admin(claims) + (f" untuk akun {nama}" if nama and "@" not in nama else "")
 
 
 def _entri_audit(request: Request, claims: dict, status: int) -> dict:
@@ -997,7 +997,7 @@ async def _kirim_tautan_email(kode: str, email: str, token: str) -> None:
     nama = html.escape((await run_in_threadpool(_identitas_faskes, kode))["nama_ppk"] or kode)
     tautan = html.escape(f"{APP_ORIGINS[0]}/konfirmasi-email#token={token}", quote=True)  # token di fragmen: tidak masuk log server
     isi = (f"<p>Email ini diminta sebagai email faskes {nama} di SAPA YANFASKES.</p>"
-           f'<p><a href="{tautan}">Konfirmasi email faskes</a> (berlaku 30 menit, sekali pakai).</p>'
+           f'<p><a href="{tautan}">Buka halaman konfirmasi</a>, lalu tekan tombol "Konfirmasi email" (berlaku 30 menit, sekali pakai).</p>'
            "<p>Bila Anda tidak memintanya, abaikan email ini.</p>")
     terkirim = await run_in_threadpool(_kirim_email, email, "[SAPA YANFASKES] Konfirmasi email faskes", isi)
     if not terkirim:

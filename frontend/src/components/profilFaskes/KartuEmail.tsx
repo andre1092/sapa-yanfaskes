@@ -101,7 +101,7 @@ export function KartuEmail({ profil, pin, onStatusPin, onBuatPin, onKabar }: Pro
     </Stack>
 
     <DialogPin buka={dialogBuka} judul={ada ? 'Ganti email faskes' : 'Tambah email faskes'} untuk="email faskes" tombol="Kirim tautan" tombolProses="Mengirim…"
-      teks={ada ? 'Kami mengirim tautan konfirmasi ke email baru. Email lama tetap berlaku sampai tautan itu dibuka, dan email lama menerima pemberitahuan.' : 'Kami mengirim tautan konfirmasi ke email ini. Email faskes berlaku setelah tautan itu dibuka.'}
+      teks={ada ? 'Kami mengirim tautan konfirmasi ke email baru. Email lama tetap berlaku sampai email baru dikonfirmasi, dan email lama menerima pemberitahuan.' : 'Kami mengirim tautan konfirmasi ke email ini. Email faskes berlaku setelah dikonfirmasi lewat tautan itu.'}
       pin={pin} kirim={minta} periksa={periksa} onStatusPin={onStatusPin} onBuatPin={onBuatPin} onTutup={() => setDialogBuka(false)}
       onGalatLain={g => { if (g.status !== 400) return false; tolakEmail(g.message); return true; }}
       onSetelahTutup={() => { if (baruDikirim.current) { baruDikirim.current = false; refAlert.current?.focus(); } }}>
