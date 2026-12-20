@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./session.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { akunBerganti, akunSama, tokenMilikAkun, masukUlangDiPopup, tujuanMasukUlang, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { akunBerganti, akunSama, tokenMilikAkun, masukUlangDiPopup, tujuanMasukUlang, tujuanDiHalamanIni, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 globalThis.window = { location: { origin: 'https://sapa.example' } };
 
 test('return path permits local routes and rejects external or ambiguous redirects', () => {
@@ -102,4 +102,11 @@ test('mode bff: getSessionToken tetap gagal tertutup, keluar lewat pengendali co
   await pastikanSesi();
   lepasAuth0();
   aturModeSesi(null);
+});
+
+test('tujuan login ulang dikenali di halaman yang sama, meski alamatnya berakhir garis miring atau berhuruf besar', () => {
+  const tujuan = '/pengguna-fkrtl?tampilan=faskes&faskes=9999S999&lihat-pin=1';
+  for (const jalur of ['/pengguna-fkrtl', '/pengguna-fkrtl/', '/pengguna-fkrtl//', '/Pengguna-FKRTL/']) assert.equal(tujuanDiHalamanIni(tujuan, jalur), true, jalur);
+  for (const jalur of ['/home', '/', '/pengguna-fkrtl-lain']) assert.equal(tujuanDiHalamanIni(tujuan, jalur), false, jalur);
+  assert.equal(tujuanDiHalamanIni(null, '/pengguna-fkrtl'), false);
 });

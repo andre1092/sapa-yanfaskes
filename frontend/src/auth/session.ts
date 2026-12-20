@@ -55,6 +55,10 @@ export function tujuanMasukUlang(tujuan: string, subLama: unknown, subBaru: stri
   return typeof subLama !== 'string' || akunSama(subLama, subBaru) ? tujuan : tujuan.replace('lihat-pin=1', 'lihat-pin=akun-lain');
 }
 
+/** Router menerima alamat berhuruf besar atau berakhir garis miring; tujuan login ulang selalu huruf kecil tanpa garis miring. */
+export const tujuanDiHalamanIni = (tujuan: string | null, jalur: string): tujuan is string =>
+  Boolean(tujuan?.startsWith(`${jalur.toLowerCase().replace(/\/+$/, '') || '/'}?`));
+
 export function registerAuthSession(getToken: TokenGetter, logout: () => void): () => void {
   tokenGetter = getToken;
   logoutHandler = logout;
