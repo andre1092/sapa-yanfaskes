@@ -6,7 +6,6 @@
   --sidebar-chip: #f4f5f7;
   --sidebar-accent: #0067d9;
   --sidebar-active: #e5f2ff;
-  --sidebar-danger: #b42318;
   --sidebar-width: 264px;
   --sidebar-rail: 84px;
   --sidebar-padding: 20px;
@@ -36,7 +35,6 @@
   --sidebar-chip: #29323f;
   --sidebar-accent: #80baff;
   --sidebar-active: #263749;
-  --sidebar-danger: #ffaaa1;
 }
 .sapa-floating-sidebar *, .sapa-floating-sidebar *::before, .sapa-floating-sidebar *::after { box-sizing: border-box; }
 .sapa-floating-sidebar button, .sapa-floating-sidebar a { -webkit-tap-highlight-color: transparent; }
@@ -61,9 +59,8 @@
 .sapa-sidebar-item:hover, .sapa-sidebar-action:hover, .sapa-sidebar-close:hover, .sapa-sidebar-search:hover { color: var(--sidebar-accent); background: var(--sidebar-active); }
 .sapa-sidebar-actions { position: relative; flex: 0 0 var(--sidebar-target); width: 100%; height: var(--sidebar-target); transition: height var(--sidebar-duration) ease, flex-basis var(--sidebar-duration) ease; }
 .sapa-sidebar-action { position: absolute; top: 0; left: 0; display: grid; place-items: center; width: var(--sidebar-target); height: var(--sidebar-target); padding: 0; border: 0; border-radius: 10px; background: var(--sidebar-chip); color: var(--sidebar-soft); transition: top var(--sidebar-duration) ease, left var(--sidebar-duration) ease, transform .12s, background-color .2s; }
-.sapa-sidebar-action:nth-child(2) { left: calc((100% - var(--sidebar-target)) / 3); }
-.sapa-sidebar-action:nth-child(3) { left: calc((100% - var(--sidebar-target)) * 2 / 3); }
-.sapa-sidebar-action:nth-child(4) { left: calc(100% - var(--sidebar-target)); }
+.sapa-sidebar-action:nth-child(2) { left: calc((100% - var(--sidebar-target)) / 2); }
+.sapa-sidebar-action:nth-child(3) { left: calc(100% - var(--sidebar-target)); }
 .sapa-sidebar-action[aria-pressed='true'] { color: var(--sidebar-accent); background: var(--sidebar-active); }
 .sapa-floating-sidebar :is(button, a):focus-visible { outline: 2px solid var(--sidebar-accent); outline-offset: -2px; }
 .sapa-floating-sidebar :is(button, a):active { transform: scale(.96); }
@@ -76,10 +73,6 @@
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-navigation::-webkit-scrollbar { width: 0; }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-item { width: var(--sidebar-target); }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-item > .sapa-sidebar-reveal { position: absolute; left: 56px; width: 168px; }
-  .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-actions { height: 200px; flex-basis: 200px; }
-  .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action:nth-child(2) { top: 52px; left: 0; }
-  .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action:nth-child(3) { top: 104px; left: 0; }
-  .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action:nth-child(4) { top: 156px; left: 0; }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) { width: var(--sidebar-width); }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-reveal { opacity: 1; transition-delay: .1s; }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) :is(.sapa-sidebar-search, .sapa-sidebar-item) { width: 100%; }
@@ -87,10 +80,6 @@
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-navigation { scrollbar-width: thin; }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-navigation::-webkit-scrollbar { width: 4px; }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-item > .sapa-sidebar-reveal { position: static; width: auto; }
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-actions { height: var(--sidebar-target); flex-basis: var(--sidebar-target); }
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-action:nth-child(2) { top: 0; left: 60px; }
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-action:nth-child(3) { top: 0; left: 120px; }
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-action:nth-child(4) { top: 0; left: 180px; }
 }
 @media (max-height: 420px) {
   .sapa-floating-sidebar { overflow-y: auto; }
@@ -135,14 +124,12 @@
   }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-group + .sapa-sidebar-group::before { opacity: 0; }
 
-  /* 3. Tindakan rail desktop hanya Sematkan dan Keluar (Cari menu dan tema sudah ada di header).
-        Bloknya 96 px di KEDUA keadaan, supaya tinggi nav tidak berubah saat melebar
-        (kalau berubah, posisi gulir nav terpotong dan item bergeser). Di panel, tiap tombol diberi label. */
+  /* 3. Tindakan rail desktop hanya Sematkan (Cari menu, tema, dan Keluar ada di header).
+        Tinggi bloknya sama di KEDUA keadaan, supaya tinggi nav tidak berubah saat melebar
+        (kalau berubah, posisi gulir nav terpotong dan item bergeser). Di panel, tombolnya diberi label. */
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-actions,
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-actions { height: 96px; flex-basis: 96px; }
+  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-actions { height: var(--sidebar-target); flex-basis: var(--sidebar-target); }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action { justify-items: start; padding-left: 11px; }
-  .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action:nth-child(2),
-  .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-action:nth-child(2) { top: 52px; left: 0; }
   .sapa-floating-sidebar[data-mobile='false']:is(:hover, :focus-within, [data-pinned='true']) .sapa-sidebar-action { width: 100%; }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-action-label {
     position: absolute; left: 56px; width: var(--sidebar-label-width); font-size: 13px; text-align: left;

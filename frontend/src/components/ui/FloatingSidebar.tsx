@@ -84,7 +84,7 @@ export function FloatingSidebar(props: FloatingSidebarProps) {
     <nav ref={navRef} className="sapa-sidebar-navigation" aria-label="Menu utama">
       {props.sections.map(section => <section className="sapa-sidebar-group" key={section.label} aria-label={section.label}><h2 className="sapa-sidebar-group-label sapa-sidebar-reveal">{section.label}</h2>{section.items.map(renderItem)}</section>)}
     </nav>
-    <div className="sapa-sidebar-actions" aria-label="Tindakan akun">
+    <div className="sapa-sidebar-actions" role="group" aria-label="Tindakan navigasi">
       {/* Tema dan Cari menu sudah ada di header; di rail desktop tidak diulang (desain Kim). */}
       {props.mobile && <button type="button" className="sapa-sidebar-action" onClick={props.onToggleTheme} aria-label={props.dark ? 'Gunakan tema terang' : 'Gunakan tema gelap'} title={props.dark ? 'Gunakan tema terang' : 'Gunakan tema gelap'} aria-pressed={props.dark}><ActionIcon name={props.dark ? 'sun' : 'moon'} /></button>}
       {props.mobile && <button type="button" className="sapa-sidebar-action" onClick={props.onSearch} aria-label="Cari menu" title="Cari menu"><ActionIcon name="search" /></button>}
