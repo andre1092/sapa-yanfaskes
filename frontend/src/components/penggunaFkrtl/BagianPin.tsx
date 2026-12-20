@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import { IconEye } from '@tabler/icons-react';
 import { apiClient } from '../../lib/apiClient';
-import { galatApi, PESAN_MASUK_ULANG, type StatusPin } from '../../lib/profilFaskes';
+import { galatApi, PESAN_AKUN_LAIN, PESAN_MASUK_ULANG, type StatusPin } from '../../lib/profilFaskes';
 import { statusPinTeks } from '../../lib/penggunaFkrtl';
 import { useSession } from '../../auth/useSession';
 import type { Kabar } from './jenis';
@@ -100,7 +100,7 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
     setMenungguMasuk(false);
     if (hasil === 'akun_lain') {
       setDialog(null);
-      onKabar({ jenis: 'error', teks: 'Anda masuk dengan akun lain, jadi PIN tidak dibuka. SAPA kini memakai akun tersebut.' });
+      onKabar({ jenis: 'error', teks: PESAN_AKUN_LAIN });
       return;
     }
     // Layar sudah ditinggalkan: melihat PIN hanya akan memakai kuota dan memberi tahu faskes tanpa PIN tampil.

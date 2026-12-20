@@ -58,6 +58,7 @@ export type KeadaanKonfirmasi = 'berhasil' | 'tidak_dikenal' | 'dipakai' | 'dica
 
 /** Server menolak melihat PIN bila sesi lebih tua dari 5 menit; dikenali dari teks persisnya. */
 export const PESAN_MASUK_ULANG = 'Masuk ulang diperlukan sebelum melihat PIN.';
+export const PESAN_AKUN_LAIN = 'Anda masuk dengan akun lain, jadi PIN tidak dibuka. SAPA kini memakai akun tersebut. Untuk melihat PIN, masuk ulang dengan akun Super Admin.';
 
 /** Status HTTP dan pesan `detail` dari galat axios; pesan cadangan bila server tidak mengirim teks. */
 export function galatApi(error: unknown, cadangan: string): { status: number; pesan: string } {

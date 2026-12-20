@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Auth0Provider, PopupCancelledError, PopupOpenError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
-import { akunSama, mapAuth0User, registerAuthSession, safeReturnTo } from './session';
+import { mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tujuanMasukUlang } from './session';
 import { alamatSetelahMasuk, tujuanSetelahMasuk } from '../lib/halamanAwal';
 
 import { Context, type HasilMasukUlang } from './useSession';
@@ -34,17 +34,19 @@ function SessionBridge({ children }: { children: ReactNode }) {
   const masukUlang = async (kembaliKe: string): Promise<HasilMasukUlang> => {
     const authorizationParams = { prompt: 'login' as const, max_age: 0 };
     try {
-      await getAccessTokenWithPopup({ authorizationParams }, { timeoutInSeconds: 300 });
-      if (akunSama(user?.sub, (await getIdTokenClaims())?.sub)) return 'berhasil';
-      // Sesi kini milik akun lain: data akun semula tidak boleh tertinggal di layar atau cache.
-      void queryClient.resetQueries();
-      return 'akun_lain';
+      return await masukUlangDiPopup({
+        subLama: user?.sub,
+        buka: () => getAccessTokenWithPopup({ authorizationParams }, { timeoutInSeconds: 300 }),
+        subBaru: async () => (await getIdTokenClaims())?.sub,
+        // Sesi kini milik akun lain: data akun semula tidak boleh tertinggal di layar atau cache.
+        kosongkan: () => { void queryClient.resetQueries(); },
+      });
     } catch (galat) {
       if (galat instanceof PopupCancelledError) return 'dibatalkan';
       if (!(galat instanceof PopupOpenError)) return 'gagal';
     }
     try {
-      await loginWithRedirect({ appState: { returnTo: safeReturnTo(kembaliKe) }, authorizationParams });
+      await loginWithRedirect({ appState: { returnTo: safeReturnTo(kembaliKe), subLama: user?.sub ?? '' }, authorizationParams });
       return 'diblokir';
     } catch { return 'gagal'; }
   };
@@ -62,7 +64,7 @@ export default function SesiAuth0({ children }: { children: ReactNode }) {
   const clientId = import.meta.env.VITE_AUTH0_CLIENT_ID?.trim();
   const audience = import.meta.env.VITE_AUTH0_AUDIENCE?.trim();
   if (!domain || !clientId || !audience) return <Context.Provider value={{ ready: true, authenticated: false, configured: false, error: 'Layanan masuk belum dikonfigurasi. Hubungi administrator SAPA.', login: async () => {}, mode: 'auth0', muatUlang: async () => false, profil: null }}>{children}</Context.Provider>;
-  return <Auth0Provider domain={domain} clientId={clientId} cacheLocation="memory" authorizationParams={{ redirect_uri: window.location.origin, audience, scope: 'openid profile email' }} onRedirectCallback={state => {
-    window.history.replaceState({}, document.title, alamatSetelahMasuk(safeReturnTo(state?.returnTo)));
+  return <Auth0Provider domain={domain} clientId={clientId} cacheLocation="memory" authorizationParams={{ redirect_uri: window.location.origin, audience, scope: 'openid profile email' }} onRedirectCallback={(state, user) => {
+    window.history.replaceState({}, document.title, tujuanMasukUlang(alamatSetelahMasuk(safeReturnTo(state?.returnTo)), state?.subLama, user?.sub));
   }}><SessionBridge>{children}</SessionBridge></Auth0Provider>;
 }

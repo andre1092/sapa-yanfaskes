@@ -30,6 +30,21 @@ let logoutHandler: (() => void) | null = null;
 /** Akun setelah login ulang harus sama dengan sebelumnya; identitas yang tidak diketahui dianggap berbeda. */
 export const akunSama = (lama: string | undefined, baru: string | undefined) => Boolean(lama) && lama === baru;
 
+/** Login ulang lewat popup menerima akun mana pun, jadi akunnya dibandingkan setelah popup selesai. Galat popup diteruskan. */
+export async function masukUlangDiPopup({ subLama, buka, subBaru, kosongkan }: {
+  subLama: string | undefined; buka: () => Promise<unknown>; subBaru: () => Promise<string | undefined>; kosongkan: () => void;
+}): Promise<'berhasil' | 'akun_lain'> {
+  await buka();
+  if (akunSama(subLama, await subBaru())) return 'berhasil';
+  kosongkan();
+  return 'akun_lain';
+}
+
+/** Tujuan setelah login ulang lewat pengalihan; `subLama` bukan teks berarti login biasa. Akun lain tidak ditawari melihat PIN. */
+export function tujuanMasukUlang(tujuan: string, subLama: unknown, subBaru: string | undefined): string {
+  return typeof subLama !== 'string' || akunSama(subLama, subBaru) ? tujuan : tujuan.replace('lihat-pin=1', 'lihat-pin=akun-lain');
+}
+
 export function registerAuthSession(getToken: TokenGetter, logout: () => void): () => void {
   tokenGetter = getToken;
   logoutHandler = logout;

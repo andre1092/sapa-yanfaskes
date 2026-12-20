@@ -102,12 +102,13 @@ test('saring baris faskes menurut cari, kabupaten, jenis, dan profil', () => {
 
 test('parameter URL: tampilan, kode faskes sah, dan lihat-pin', () => {
   const { bacaParamUrl, KODE_TANPA_FASKES } = mod;
-  assert.deepEqual(bacaParamUrl(''), { tampilan: 'faskes', faskes: null, lihatPin: false });
-  assert.deepEqual(bacaParamUrl('?tampilan=akun'), { tampilan: 'akun', faskes: null, lihatPin: false });
-  assert.deepEqual(bacaParamUrl('?tampilan=faskes&faskes=9999r001&lihat-pin=1'), { tampilan: 'faskes', faskes: '9999R001', lihatPin: true });
-  assert.deepEqual(bacaParamUrl(`?faskes=${KODE_TANPA_FASKES}`), { tampilan: 'faskes', faskes: KODE_TANPA_FASKES, lihatPin: false });
+  assert.deepEqual(bacaParamUrl(''), { tampilan: 'faskes', faskes: null, lihatPin: false, akunLain: false });
+  assert.deepEqual(bacaParamUrl('?tampilan=akun'), { tampilan: 'akun', faskes: null, lihatPin: false, akunLain: false });
+  assert.deepEqual(bacaParamUrl('?tampilan=faskes&faskes=9999r001&lihat-pin=1'), { tampilan: 'faskes', faskes: '9999R001', lihatPin: true, akunLain: false });
+  assert.deepEqual(bacaParamUrl(`?faskes=${KODE_TANPA_FASKES}`), { tampilan: 'faskes', faskes: KODE_TANPA_FASKES, lihatPin: false, akunLain: false });
   assert.equal(bacaParamUrl('?faskes=../admin').faskes, null);
   assert.equal(bacaParamUrl('?tampilan=lain').tampilan, 'faskes');
+  assert.deepEqual(bacaParamUrl('?faskes=9999R001&lihat-pin=akun-lain'), { tampilan: 'faskes', faskes: '9999R001', lihatPin: false, akunLain: true });
 });
 
 test('baris status PIN', () => {

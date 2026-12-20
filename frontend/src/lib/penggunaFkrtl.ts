@@ -97,7 +97,7 @@ export function saringBarisFaskes(baris: readonly BarisFaskes[], saring: Saringa
 export const teksAkun = (b: BarisFaskes) => b.akun.length === 0 ? 'Belum ada akun'
   : `${b.aktif} aktif dari ${b.akun.length}${b.wajibGanti ? ` · ${b.wajibGanti} wajib ganti sandi` : ''}`;
 
-export type ParamUrl = { tampilan: 'faskes' | 'akun'; faskes: string | null; lihatPin: boolean };
+export type ParamUrl = { tampilan: 'faskes' | 'akun'; faskes: string | null; lihatPin: boolean; /** Login ulang lewat pengalihan memakai akun lain. */ akunLain: boolean };
 /** Kode dari URL masuk ke alamat API, jadi hanya bentuk kode PPK yang sah yang diterima. */
 export function bacaParamUrl(search: string): ParamUrl {
   const q = new URLSearchParams(search);
@@ -106,6 +106,7 @@ export function bacaParamUrl(search: string): ParamUrl {
     tampilan: q.get('tampilan') === 'akun' ? 'akun' : 'faskes',
     faskes: POLA_KODE.test(kode) ? kode : q.get('faskes') === KODE_TANPA_FASKES ? KODE_TANPA_FASKES : null,
     lihatPin: q.get('lihat-pin') === '1',
+    akunLain: q.get('lihat-pin') === 'akun-lain',
   };
 }
 

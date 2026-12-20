@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Autocomplete, Box, Button, Chip, Snackbar, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, Menu, MenuItem,
@@ -8,7 +8,7 @@ import { IconCopy, IconDotsVertical, IconPlus, IconX } from '@tabler/icons-react
 import { apiClient } from '../lib/apiClient';
 import { bacaParamUrl, formatLoginTerakhir, ringkasPengguna, saringPengguna, statusPengguna, susunBarisFaskes, tulisParamUrl } from '../lib/penggunaFkrtl';
 import type { FaskesRef, ParamUrl, PenggunaFkrtl, SaringanPengguna, StatusPengguna } from '../lib/penggunaFkrtl';
-import { galatApi, type PetaRingkasProfil } from '../lib/profilFaskes';
+import { galatApi, PESAN_AKUN_LAIN, type PetaRingkasProfil } from '../lib/profilFaskes';
 import { DaftarFaskes } from './penggunaFkrtl/DaftarFaskes';
 import { DetailFaskes } from './penggunaFkrtl/DetailFaskes';
 import { KotakKabar } from './penggunaFkrtl/KotakKabar';
@@ -53,7 +53,9 @@ export function PenggunaFkrtlView() {
   const [usernameDisalin, setUsernameDisalin] = useState(false);
   const [menuAksi, setMenuAksi] = useState<{ anchor: HTMLElement; pengguna: PenggunaFkrtl; emailFaskes?: string | null } | null>(null);
   const [konfirmasi, setKonfirmasi] = useState<Konfirmasi | null>(null);
-  const [kabar, setKabar] = useState<Kabar | null>(null);
+  const [kabar, setKabar] = useState<Kabar | null>(param.akunLain ? { jenis: 'error', teks: PESAN_AKUN_LAIN } : null);
+  // Penanda di alamat hanya sekali pakai, supaya pesannya tidak muncul lagi saat dimuat ulang.
+  useEffect(() => { if (param.akunLain) ubahParam({ akunLain: false }); });
   const tutupKabar = useCallback(() => setKabar(null), []);
   const tombolTambahDetail = useRef<HTMLButtonElement>(null);
 
