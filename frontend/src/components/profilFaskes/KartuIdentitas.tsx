@@ -60,7 +60,9 @@ export function KartuIdentitas({ profil, onKabar }: { profil: ProfilFaskes; onKa
   });
   const hapus = useMutation({
     mutationFn: async () => {
+      const akunTetap = penjagaAkun();
       await apiClient.delete(URL_LOGO, { timeout: 30000 });
+      if (!akunTetap()) return; // cache kini milik akun lain
       await queryClient.invalidateQueries({ queryKey: KUNCI_PROFIL });
       queryClient.removeQueries({ queryKey: KUNCI_LOGO });
     },

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Auth0Provider, PopupCancelledError, PopupOpenError, PopupTimeoutError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
-import { akunBerganti, mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tokenMilikAkun, tujuanMasukUlang } from './session';
+import { akunBerganti, mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tokenMilikAkun, tujuanDiHalamanIni, tujuanMasukUlang } from './session';
 import { alamatSetelahMasuk, tujuanSetelahMasuk } from '../lib/halamanAwal';
 
 import { Context, type HasilMasukUlang } from './useSession';
@@ -39,7 +39,7 @@ function SessionBridge({ children }: { children: ReactNode }) {
       const tujuan = tujuanUlang.current;
       tujuanUlang.current = null;
       // Login ulang yang sedang berjalan dipakai akun lain: layar berikutnya membaca penanda ini lalu menampilkan pesannya.
-      if (sub && tujuan?.startsWith(`${window.location.pathname}?`)) window.history.replaceState(window.history.state, '', tujuanMasukUlang(tujuan, pemilik, sub));
+      if (sub && tujuanDiHalamanIni(tujuan, window.location.pathname)) window.history.replaceState(window.history.state, '', tujuanMasukUlang(tujuan, pemilik, sub));
     }
     setPemilik(sub);
   }, [isLoading, berganti, pemilik, sub, queryClient]);
