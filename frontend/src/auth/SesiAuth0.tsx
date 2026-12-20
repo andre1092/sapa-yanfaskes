@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Auth0Provider, PopupCancelledError, PopupOpenError, PopupTimeoutError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
@@ -14,7 +14,8 @@ function SessionBridge({ children }: { children: ReactNode }) {
   const { isLoading, isAuthenticated, user, error, loginWithRedirect, getAccessTokenSilently, getAccessTokenWithPopup, getIdTokenClaims, logout } = useAuth0();
   const queryClient = useQueryClient();
   const [loginError, setLoginError] = useState<string | null>(null);
-  useEffect(() => {
+  // Layout effect: pelanggan authStore di children (asisten) harus sempat mengakhiri sesi akun lama sebelum dilepas.
+  useLayoutEffect(() => {
     const mappedUser = !isLoading && isAuthenticated && user ? mapAuth0User(user, import.meta.env.VITE_AUTH0_ROLES_CLAIM || 'https://sapa-yanfaskes.com/roles') : null;
     useAuthStore.getState().syncSession(mappedUser);
     if (!mappedUser) return;
@@ -39,7 +40,7 @@ function SessionBridge({ children }: { children: ReactNode }) {
       const tujuan = tujuanUlang.current;
       tujuanUlang.current = null;
       // Login ulang yang sedang berjalan dipakai akun lain: layar berikutnya membaca penanda ini lalu menampilkan pesannya.
-      if (tujuan && sub) window.history.replaceState(window.history.state, '', tujuanMasukUlang(tujuan, pemilik, sub));
+      if (sub && tujuan?.startsWith(`${window.location.pathname}?`)) window.history.replaceState(window.history.state, '', tujuanMasukUlang(tujuan, pemilik, sub));
     }
     setPemilik(sub);
   }, [isLoading, berganti, pemilik, sub, queryClient]);

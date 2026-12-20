@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Avatar, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, TextField, Typography } from '@mui/material';
 import { apiClient } from '../../lib/apiClient';
+import { penjagaAkun } from '../../store/authStore';
 import { GalatLogo, JENIS_LOGO, kecilkanLogo, PESAN_LOGO } from '../../lib/logoFaskes';
 import { galatApi, type ProfilFaskes } from '../../lib/profilFaskes';
 import { inisial } from '../../lib/profilFaskesLogika';
@@ -45,8 +46,11 @@ export function KartuIdentitas({ profil, onKabar }: { profil: ProfilFaskes; onKa
 
   const unggah = useMutation({
     mutationFn: async (berkas: File) => {
+      const akunTetap = penjagaAkun();
       const blob = await kecilkanLogo(berkas);
+      if (!akunTetap()) return; // tanpa ini logo tersimpan ke faskes akun baru
       await apiClient.put(URL_LOGO, blob, { timeout: 30000, headers: { 'Content-Type': blob.type } });
+      if (!akunTetap()) return;
       queryClient.setQueryData(KUNCI_LOGO, blob);
       await queryClient.invalidateQueries({ queryKey: KUNCI_PROFIL });
     },

@@ -31,3 +31,9 @@ export const useAuthStore = create<AuthState>()((set) => ({
   },
   clearAuth: () => set({ user: null, isAuthenticated: false }),
 }));
+
+/** Panggil sebelum proses yang menunggu; hasilnya menjawab apakah akun yang masuk masih akun yang memulainya. */
+export function penjagaAkun(): () => boolean {
+  const sub = useAuthStore.getState().user?.sub;
+  return () => useAuthStore.getState().user?.sub === sub;
+}
