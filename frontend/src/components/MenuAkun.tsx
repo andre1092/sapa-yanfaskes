@@ -1,7 +1,9 @@
 import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { IconLogout } from '@tabler/icons-react';
 import { Avatar, Badge, Box, ButtonBase, Chip, Divider, Menu, MenuItem, Typography } from '@mui/material';
 
-// Menu akun di chip nama kanan atas (revisi 21 Des): berisi identitas, menu bagian Akun, dan Keluar.
+// Menu akun di chip nama kanan atas (revisi 21 Des): berisi identitas, menu bagian Akun, dan Keluar. Keluar hanya ada
+// di sini, jadi chip (di HP: avatar) selalu tampil di header.
 type Props = {
   nama: string; email: string; peran: string; namaFaskes?: string;
   /** Item bagian Akun yang boleh untuk peran dan mode ini, [kunci, label]. */
@@ -33,12 +35,12 @@ export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar
   return [
     <KepalaAkun key="kepala" {...identitas} />,
     <Divider key="pisah-1" />,
-    ...item.map(([kunci, label]) => <MenuItem key={kunci} component="a" href={href(kunci)} onClick={pilih(kunci)} sx={{ minHeight: 44, gap: 2 }}>
+    ...item.map(([kunci, label]) => <MenuItem key={kunci} component="a" href={href(kunci)} onClick={pilih(kunci)} sx={{ minHeight: { xs: 48, sm: 44 }, gap: 2 }}>
       <Box component="span" sx={{ flexGrow: 1 }}>{label}</Box>
       {kunci === 'Profil faskes' && jumlahPemberitahuan > 0 && <Chip size="small" color="error" label={<><span aria-hidden="true">{jumlahPemberitahuan}</span><Box component="span" sx={tersembunyi}>{jumlahPemberitahuan} pemberitahuan keamanan</Box></>} />}
     </MenuItem>),
     ...(item.length ? [<Divider key="pisah-2" />] : []),
-    <MenuItem key="keluar" onClick={onKeluar} sx={{ minHeight: 44 }}>Keluar</MenuItem>,
+    <MenuItem key="keluar" onClick={onKeluar} sx={{ minHeight: { xs: 48, sm: 44 }, gap: 1.5, color: 'error.main' }}><IconLogout size={20} aria-hidden="true" />Keluar</MenuItem>,
   ];
 }
 
@@ -59,7 +61,7 @@ export function MenuAkun(props: Props) {
       <Box sx={{ display: { xs: 'none', md: 'block' } }} aria-hidden="true"><Typography variant="subtitle2">{props.nama}</Typography><Typography variant="caption" color="text.secondary">{props.peran}</Typography></Box>
     </ButtonBase>
     <Menu id={idMenu} anchorEl={jangkar} open={Boolean(jangkar)} onClose={tutup}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }}>
+      anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }} slotProps={{ paper: { sx: { minWidth: 240 } } }}>
       {IsiMenuAkun({ ...props, onPilih: kunci => { tutup(); props.onPilih(kunci); }, onKeluar: tutupLalu(props.onKeluar) })}
     </Menu>
   </>;

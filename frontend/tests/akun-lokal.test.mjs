@@ -518,7 +518,10 @@ test('dasbor: Super Admin di mode lama membuka menu akun dari chip nama; sidebar
   assert.ok(nav.includes('Pengguna FKRTL'), 'navigasi utama dirender');
   assert.doesNotMatch(nav, /profil-faskes|pengaturan-akun/);
   const tombol = html.match(/<button\b[^>]*aria-label="Menu akun Admin Uji"[^>]*>/)?.[0] ?? '';
-  assert.match(tombol, /aria-haspopup="menu"/);
+  assert.match(tombol, /aria-haspopup="menu"/);  // Revisi 21 Des: Keluar hanya ada di menu chip nama, tidak lagi di bawah sidebar.
+  const samping = html.match(/<aside\b[^>]*id="workspace-navigation"[^>]*>([\s\S]*?)<\/aside>/)?.[1] ?? '';
+  assert.ok(samping.includes('Sematkan navigasi'), 'sidebar dirender');
+  assert.doesNotMatch(samping, /Keluar/);
 });
 
 async function renderDasbor({ pathname, mode, peran = 'Super Admin' }) {

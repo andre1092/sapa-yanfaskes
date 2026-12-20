@@ -239,7 +239,6 @@ export const InsightTracerDashboard: React.FC = () => {
     activeMenu={activeMenu} onNavigate={handleMenuSelect}
     userName={nama} userRole={peran}
     dark={effectiveTheme === 'dark'} onToggleTheme={gantiTema}
-    onLogout={() => { setMobileMenuOpen(false); setShowLogoutModal(true); }}
     onSearch={() => { setMobileMenuOpen(false); setSearchOpen(true); }}
     mobile={!desktop} onClose={() => setMobileMenuOpen(false)}
     pinned={sidebarPinned} onTogglePin={() => setSidebarPinned(value => !value)} renderIcon={name => <NavIcon name={name} />}
