@@ -6,6 +6,7 @@ import { apiClient } from '../../lib/apiClient';
 import type { ProfilFaskes, StatusPin } from '../../lib/profilFaskes';
 import { fieldDilindungiBerubah, gabungFrasa, normalisasiEmail, normalisasiHp, validasiPic, type GalatPic, type IsianPic } from '../../lib/profilFaskesLogika';
 import { tandaiPerubahan } from '../../lib/perubahanBelumDisimpan';
+import { penjagaAkun } from '../../store/authStore';
 import { Gembok, Kartu } from './Bagian';
 import { DialogPin } from './DialogPin';
 import { KUNCI_PROFIL, tanpaIsi, type GalatKirim, type Kabar } from './bersama';
@@ -48,11 +49,13 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
   }, [kotor]);
 
   const kirim = async (nilaiPin?: string) => {
+    const akunTetap = penjagaAkun();
     const pic = { pic_nama: isian.nama.trim(), pic_hp: normalisasiHp(isian.hp), pic_email: normalisasiEmail(isian.email) };
     const { data } = await tanpaIsi(
       apiClient.put<Pick<ProfilFaskes, 'versi' | 'diubah_pada' | 'diubah_oleh'>>('/api/v1/profil-rs', { ...pic, versi: dasar.versi, ...(nilaiPin ? { pin: nilaiPin } : {}) }, { timeout: 30000 }),
       'Perubahan belum tersimpan. Coba lagi.',
     );
+    if (!akunTetap()) return; // cache kini milik akun lain
     const baru = { ...profil, ...pic, ...data };
     queryClient.setQueryData(KUNCI_PROFIL, baru);
     pakai(baru);

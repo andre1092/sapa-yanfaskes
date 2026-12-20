@@ -1,8 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Auth0Provider, PopupCancelledError, PopupOpenError, useAuth0 } from '@auth0/auth0-react';
+import { Auth0Provider, PopupCancelledError, PopupOpenError, PopupTimeoutError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
-import { mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tujuanMasukUlang } from './session';
+import { akunBerganti, mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tokenMilikAkun, tujuanMasukUlang } from './session';
 import { alamatSetelahMasuk, tujuanSetelahMasuk } from '../lib/halamanAwal';
 
 import { Context, type HasilMasukUlang } from './useSession';
@@ -18,12 +18,31 @@ function SessionBridge({ children }: { children: ReactNode }) {
     const mappedUser = !isLoading && isAuthenticated && user ? mapAuth0User(user, import.meta.env.VITE_AUTH0_ROLES_CLAIM || 'https://sapa-yanfaskes.com/roles') : null;
     useAuthStore.getState().syncSession(mappedUser);
     if (!mappedUser) return;
-    return registerAuthSession(() => getAccessTokenSilently(), () => {
+    return registerAuthSession(() => tokenMilikAkun({
+      sub: user?.sub, ambilToken: () => getAccessTokenSilently(), subSekarang: async () => (await getIdTokenClaims())?.sub,
+    }), () => {
       void logout({ logoutParams: { returnTo: window.location.origin } }).catch(() => {
         setLoginError('Gagal mengakhiri sesi. Coba masuk lalu keluar kembali.');
       });
     });
-  }, [isLoading, isAuthenticated, user, getAccessTokenSilently, logout]);
+  }, [isLoading, isAuthenticated, user, getAccessTokenSilently, getIdTokenClaims, logout]);
+  // Akun bisa berganti kapan saja, juga tanpa lewat masukUlang di bawah (popup terlambat, login di tab lain). Satu render
+  // tanpa children melepas semua isi layar akun lama (PIN, dialog, draf); cache dikosongkan sebelum layar akun baru dipasang.
+  const sub = isAuthenticated ? user?.sub : undefined;
+  const [pemilik, setPemilik] = useState(sub);
+  const berganti = !isLoading && akunBerganti(pemilik, sub);
+  const tujuanUlang = useRef<string | null>(null);
+  useEffect(() => {
+    if (isLoading) return;
+    if (berganti) {
+      queryClient.clear();
+      const tujuan = tujuanUlang.current;
+      tujuanUlang.current = null;
+      // Login ulang yang sedang berjalan dipakai akun lain: layar berikutnya membaca penanda ini lalu menampilkan pesannya.
+      if (sub && tujuan?.startsWith(`${window.location.pathname}?`)) window.history.replaceState(window.history.state, '', tujuanMasukUlang(tujuan, pemilik, sub));
+    }
+    setPemilik(sub);
+  }, [isLoading, berganti, pemilik, sub, queryClient]);
   const login = async () => {
     setLoginError(null);
     try {
@@ -33,15 +52,19 @@ function SessionBridge({ children }: { children: ReactNode }) {
   // Popup lewat getAccessTokenWithPopup, bukan loginWithPopup: yang terakhir menelan galat dan membuat sesi tampak memuat.
   const masukUlang = async (kembaliKe: string): Promise<HasilMasukUlang> => {
     const authorizationParams = { prompt: 'login' as const, max_age: 0 };
+    tujuanUlang.current = safeReturnTo(kembaliKe);
     try {
-      return await masukUlangDiPopup({
+      const hasil = await masukUlangDiPopup({
         subLama: user?.sub,
         buka: () => getAccessTokenWithPopup({ authorizationParams }, { timeoutInSeconds: 300 }),
         subBaru: async () => (await getIdTokenClaims())?.sub,
-        // Sesi kini milik akun lain: data akun semula tidak boleh tertinggal di layar atau cache.
-        kosongkan: () => { void queryClient.resetQueries(); },
       });
+      if (hasil === 'berhasil') tujuanUlang.current = null;
+      return hasil;
     } catch (galat) {
+      tujuanUlang.current = null;
+      // Popup yang dibiarkan terbuka masih bisa dipakai masuk, padahal hasilnya sudah tidak ditunggu.
+      if (galat instanceof PopupTimeoutError) galat.popup.close();
       if (galat instanceof PopupCancelledError) return 'dibatalkan';
       if (!(galat instanceof PopupOpenError)) return 'gagal';
     }
@@ -56,7 +79,7 @@ function SessionBridge({ children }: { children: ReactNode }) {
     ready: !isLoading, authenticated, configured: true,
     error: loginError || (error ? 'Sesi masuk tidak dapat diverifikasi. Silakan coba masuk kembali.' : null), login,
     mode: 'auth0', muatUlang: async () => authenticated, profil, masukUlang,
-  }}>{children}</Context.Provider>;
+  }}>{berganti ? null : children}</Context.Provider>;
 }
 
 export default function SesiAuth0({ children }: { children: ReactNode }) {

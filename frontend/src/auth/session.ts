@@ -31,13 +31,23 @@ let logoutHandler: (() => void) | null = null;
 export const akunSama = (lama: string | undefined, baru: string | undefined) => Boolean(lama) && lama === baru;
 
 /** Login ulang lewat popup menerima akun mana pun, jadi akunnya dibandingkan setelah popup selesai. Galat popup diteruskan. */
-export async function masukUlangDiPopup({ subLama, buka, subBaru, kosongkan }: {
-  subLama: string | undefined; buka: () => Promise<unknown>; subBaru: () => Promise<string | undefined>; kosongkan: () => void;
+export async function masukUlangDiPopup({ subLama, buka, subBaru }: {
+  subLama: string | undefined; buka: () => Promise<unknown>; subBaru: () => Promise<string | undefined>;
 }): Promise<'berhasil' | 'akun_lain'> {
   await buka();
-  if (akunSama(subLama, await subBaru())) return 'berhasil';
-  kosongkan();
-  return 'akun_lain';
+  return akunSama(subLama, await subBaru()) ? 'berhasil' : 'akun_lain';
+}
+
+/** `pemilik`: akun yang datanya sedang di layar dan cache. Sesi yang berakhir juga pergantian; login pertama bukan. */
+export const akunBerganti = (pemilik: string | undefined, sekarang: string | undefined) => Boolean(pemilik) && pemilik !== sekarang;
+
+/** Pembaruan token bisa mengembalikan akun lain (login di popup atau tab lain); permintaan akun lama tidak boleh memakainya. */
+export async function tokenMilikAkun({ sub, ambilToken, subSekarang }: {
+  sub: string | undefined; ambilToken: () => Promise<string>; subSekarang: () => Promise<string | undefined>;
+}): Promise<string> {
+  const token = await ambilToken();
+  if (!akunSama(sub, await subSekarang())) throw new Error('Akun yang masuk sudah berganti. Permintaan dibatalkan.');
+  return token;
 }
 
 /** Tujuan setelah login ulang lewat pengalihan; `subLama` bukan teks berarti login biasa. Akun lain tidak ditawari melihat PIN. */
