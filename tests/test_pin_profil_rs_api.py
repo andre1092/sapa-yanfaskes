@@ -135,7 +135,20 @@ def test_super_admin_dengan_login_segar_melihat_pin(api, db):
     nama, (kode, entry, oleh) = db.panggil[0]
     assert (nama, kode) == ("lihat_pin", "0211R002")
     assert entry["actor"] == "auth0|ceo" and entry["status"] == 200 and "482913" not in repr(entry)
+    assert oleh == "Super Admin CEO"
     assert db.audit_middleware == []  # baris audit ditulis dalam transaksi, tidak dobel
+
+
+@pytest.mark.parametrize("nama", ["", "ceo@test", None])
+def test_nama_super_admin_tidak_terbaca_memakai_label_peran_dan_aksi_tetap_jalan(api, db, nama):
+    """Nama akun Auth0 bisa berupa email: email admin tidak boleh sampai ke pemberitahuan faskes."""
+    if nama is None:
+        del api.fake.users["auth0|ceo"]
+    else:
+        api.fake.users["auth0|ceo"]["name"] = nama
+    assert call(api, "POST", LIHAT, SUPER, **segar(api)).status_code == 200
+    assert call(api, "POST", LIHAT.replace("lihat", "atur-ulang"), SUPER).status_code == 204
+    assert [(n, a[2]) for n, a in db.panggil] == [("lihat_pin", "Super Admin"), ("atur_ulang_pin", "Super Admin")]
 
 
 @pytest.mark.parametrize("klaim", [{}, "tua", "masa_depan", "teks"])
@@ -259,7 +272,7 @@ def test_petugas_faskes_tanpa_akun_ditolak(api, db, monkeypatch, dikecualikan):
 
 def test_atur_ulang_sandi_memberi_notifikasi_rs(api, db):
     assert call(api, "POST", "/api/v1/pengguna-fkrtl/auth0%7Cpetugas/atur-ulang-sandi", SUPER).status_code == 200
-    assert ("catat_notifikasi", (KODE_PETUGAS, "sandi_diatur_ulang", "Super Admin")) in db.panggil
+    assert ("catat_notifikasi", (KODE_PETUGAS, "sandi_diatur_ulang", "Super Admin CEO untuk akun Petugas Soebandi")) in db.panggil
 
 
 def test_rotasi_kunci_oleh_super_admin(api, db):

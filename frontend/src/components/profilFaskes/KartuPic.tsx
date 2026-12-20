@@ -69,12 +69,17 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
   });
   const muat = useMutation({
     mutationFn: muatUlang,
-    onSuccess: p => { if (p) pakai(p); else setBentrok('Versi terbaru belum bisa dimuat. Coba lagi.'); },
+    onSuccess: p => {
+      if (!p) { setBentrok('Versi terbaru belum bisa dimuat. Coba lagi.'); return; }
+      pakai(p);
+      refNama.current?.focus(); // tombol "Muat ulang" ikut hilang bersama peringatannya
+      onKabar({ jenis: 'info', teks: 'Versi terbaru dimuat. Ulangi perubahan Anda.' });
+    },
   });
 
   const tekanSimpan = () => {
     if (simpan.isPending) return;
-    const g = validasiPic(isian);
+    const g = validasiPic(isian, pin.siap);
     setGalat(g);
     setGalatSimpan('');
     const pertama = g.nama ? refNama : g.hp ? refHp : g.email ? refEmail : null;
@@ -88,10 +93,10 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
   const bidang = (k: keyof IsianPic, ref: Ref<HTMLInputElement>, label: string, bantuan: string, html: { inputMode?: 'tel' | 'email'; maxLength: number }, wajib = false) => {
     const dikunci = k !== 'nama' && !pin.siap;
     return <TextField
-      label={label} type={html.inputMode} required={wajib} fullWidth autoComplete="off" value={isian[k]} inputRef={ref} error={Boolean(galat[k])}
+      label={label} type={html.inputMode} required={wajib && !dikunci} fullWidth autoComplete="off" value={isian[k]} inputRef={ref} error={Boolean(galat[k])}
       helperText={dikunci ? 'Belum bisa diubah karena fitur PIN belum aktif.' : galat[k] || bantuan}
       onChange={event => { const nilai = event.target.value; setIsian(i => ({ ...i, [k]: nilai })); setGalat(g => ({ ...g, [k]: undefined })); }}
-      onBlur={() => { if (kotor) setGalat(g => ({ ...g, [k]: validasiPic(isian)[k] })); }}
+      onBlur={() => { if (kotor) setGalat(g => ({ ...g, [k]: validasiPic(isian, pin.siap)[k] })); }}
       slotProps={{ htmlInput: { ...html, readOnly: dikunci || simpan.isPending }, input: dikunci ? { endAdornment: <Gembok /> } : undefined }}
     />;
   };

@@ -3,7 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Snackbar, Stack, Typography } from '@mui/material';
 import { apiClient } from '../lib/apiClient';
 import { galatApi, type Pemberitahuan } from '../lib/profilFaskes';
-import { belumDibaca, ringkasBanner, SARAN_PEMBERITAHUAN, teksPemberitahuan } from '../lib/pemberitahuan';
+import { belumDibaca, ringkasBanner, saranPemberitahuan, teksPemberitahuan } from '../lib/pemberitahuan';
 
 // Kunci cache sama dengan kueri di InsightTracerDashboard (titik menu dan kartu beranda memakai data yang sama).
 const KUNCI_PEMBERITAHUAN = ['pemberitahuan'];
@@ -42,9 +42,9 @@ export function PemberitahuanKeamanan({ daftar, tautanProfil }: { daftar: Pember
     {/* Satu wilayah status: isi yang sudah ada saat halaman dibuka tidak diumumkan ulang tiap pindah menu. */}
     <Box ref={wilayah} role="status" tabIndex={-1} sx={{ mb: tampil.length ? 2.5 : 0, outline: 'none' }}>
       {tampil.length > 0 && <Stack spacing={1.5}>
-        {tampil.map(p => <Alert key={p.id} severity="warning" sx={TATA_PONSEL} action={<Button color="inherit" disabled={tandai.isPending && tandai.variables === p.id} onClick={() => tandai.mutate(p.id)} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>Tandai sudah dibaca</Button>}>
+        {tampil.map(p => <Alert key={p.id} role="presentation" severity="warning" sx={TATA_PONSEL} action={<Button color="inherit" disabled={tandai.isPending && tandai.variables === p.id} onClick={() => tandai.mutate(p.id)} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>Tandai sudah dibaca</Button>}>
           <Typography variant="body2">{teksPemberitahuan(p)}</Typography>
-          <Typography variant="body2">{SARAN_PEMBERITAHUAN}</Typography>
+          <Typography variant="body2">{saranPemberitahuan(p.jenis)}</Typography>
         </Alert>)}
         {lainnya > 0 && (tautanProfil ? <Box><Button {...tautanProfil} sx={{ minHeight: 44 }}>dan {lainnya} lainnya</Button></Box> : <Typography variant="body2" color="text.secondary">dan {lainnya} lainnya</Typography>)}
       </Stack>}

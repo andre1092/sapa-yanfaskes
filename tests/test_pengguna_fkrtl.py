@@ -384,7 +384,7 @@ def test_tautan_sandi_dikirim_hanya_ke_email_faskes(api, faskes_berprofil):
     assert tiket and tiket[0][2]["user_id"] == "auth0|petugas"
     assert [ke for ke, _ in api.terkirim] == ["faskes@rs.test"]
     assert "RAHASIA" in api.terkirim[0][1]
-    assert api.notifikasi == [("0114R001", "sandi_tautan_dikirim", "Super Admin")]
+    assert api.notifikasi == [("0114R001", "sandi_tautan_dikirim", "Super Admin CEO untuk akun Petugas Soebandi")]
 
 
 def test_tautan_sandi_ditolak_tanpa_email_faskes(api, faskes_berprofil):

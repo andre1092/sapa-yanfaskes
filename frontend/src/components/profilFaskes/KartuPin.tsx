@@ -24,7 +24,7 @@ export function KartuPin({ pin, pemberitahuan, dialogBuka, onBukaDialog, onTutup
     <Stack spacing={2} alignItems="flex-start">
       {keadaan === 'mati' && <Alert severity="info" role="note" sx={{ width: '100%' }}>Fitur PIN belum aktif. Email faskes, nomor HP PIC, dan email PIC belum bisa diubah untuk sementara.</Alert>}
       {keadaan === 'belum' && <Alert severity="warning" role="note" sx={{ width: '100%' }}>Buat PIN profil untuk melindungi perubahan email faskes, nomor HP PIC, dan email PIC.</Alert>}
-      {keadaan === 'direset' && <Alert severity="warning" role="note" sx={{ width: '100%' }}>PIN profil di-reset oleh Super Admin pada {formatWib(reset?.at)} WIB. Buat PIN baru sebelum mengubah data yang dilindungi.</Alert>}
+      {keadaan === 'direset' && <Alert severity="warning" role="note" sx={{ width: '100%' }}>PIN profil di-reset oleh {reset?.oleh || 'Super Admin'} pada {formatWib(reset?.at)} WIB. Buat PIN baru sebelum mengubah data yang dilindungi.</Alert>}
       {keadaan === 'aktif' && <Typography variant="body2">PIN profil aktif sejak {tanggalWib(pin.aktif_sejak)}. Diminta saat mengubah email faskes, nomor HP PIC, dan email PIC.</Typography>}
       {(keadaan === 'terkunci' || keadaan === 'terkunci_tetap') && <>
         <Chip color={keadaan === 'terkunci' ? 'warning' : 'error'} label={keadaan === 'terkunci' ? `Terkunci sampai ${jamWib(pin.terkunci_sampai)} WIB` : 'Terkunci'} />

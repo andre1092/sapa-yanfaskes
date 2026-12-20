@@ -5,15 +5,16 @@ import type { Pemberitahuan } from './profilFaskes';
 /** Banner menampilkan paling banyak sekian pemberitahuan terbaru; sisanya ditautkan ke Profil faskes. */
 export const MAKS_TAMPIL = 3;
 
-export const SARAN_PEMBERITAHUAN = 'Bila tidak ada permintaan dari faskes Anda, hubungi Super Admin.';
+export const saranPemberitahuan = (jenis: string) => (jenis === 'pin_dikunci'
+  ? 'Bila bukan petugas faskes Anda yang mencoba PIN, beri tahu Super Admin.'
+  : 'Bila tidak ada permintaan dari faskes Anda, hubungi Super Admin.');
 
-const fTanggal = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short', year: 'numeric' });
-const fJam = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const fWaktu = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Jakarta', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
-/** ISO dari server menjadi "16 Des 2026 14.05 WIB"; tanggal rusak menjadi string kosong. */
+/** ISO dari server menjadi "16/12/2026 14:05 WIB", sama dengan kartu profil; tanggal rusak menjadi string kosong. */
 export function waktuWib(iso: string | null | undefined): string {
   const d = iso ? new Date(iso) : null;
-  return d && !Number.isNaN(d.getTime()) ? `${fTanggal.format(d)} ${fJam.format(d)} WIB` : '';
+  return d && !Number.isNaN(d.getTime()) ? `${fWaktu.format(d).replace(',', '')} WIB` : '';
 }
 
 const AWAL: Record<string, string> = {
@@ -28,7 +29,7 @@ const AWAL: Record<string, string> = {
 export function teksPemberitahuan(p: Pemberitahuan): string {
   const waktu = waktuWib(p.at);
   const pada = waktu ? ` pada ${waktu}` : '';
-  if (p.jenis === 'pin_dikunci') return `PIN profil terkunci${pada} karena berulang kali salah. Minta Super Admin me-reset PIN, lalu buat PIN baru.`;
+  if (p.jenis === 'pin_dikunci') return `PIN profil terkunci${pada} karena berulang kali salah. Bila PIN masih terkunci, minta Super Admin me-reset PIN, lalu buat PIN baru.`;
   const oleh = p.oleh?.trim() ? ` oleh ${p.oleh.trim()}` : '';
   return `${AWAL[p.jenis] ?? 'Ada kejadian keamanan pada profil faskes'}${oleh}${pada}.`;
 }

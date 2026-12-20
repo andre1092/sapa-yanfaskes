@@ -24,10 +24,12 @@ export const normalisasiEmail = (teks: string): string | null => teks.trim().toL
 const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[A-Za-z]{2,63}$/;
 export const emailSah = (teks: string) => teks.trim().length <= 254 && RE_EMAIL.test(teks.trim());
 
-export function validasiPic(isian: IsianPic): GalatPic {
+/** `pinSiap` false: nomor HP dan email PIC hanya-baca, jadi tidak boleh menghalangi penyimpanan nama. */
+export function validasiPic(isian: IsianPic, pinSiap = true): GalatPic {
   const galat: GalatPic = {};
   const nama = isian.nama.trim();
   if (nama.length < 3 || nama.length > 80) galat.nama = 'Nama PIC wajib diisi, 3–80 karakter.';
+  if (!pinSiap) return galat;
   if (!normalisasiHp(isian.hp)) galat.hp = 'Nomor HP belum lengkap. Pakai 10–13 digit, diawali 08 atau +62.';
   if (isian.email.trim() && !emailSah(isian.email)) galat.email = 'Format email belum benar.';
   return galat;

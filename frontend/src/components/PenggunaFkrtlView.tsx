@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Autocomplete, Box, Button, Chip, Snackbar, Dialog, DialogActions, DialogContent, DialogTitle, Drawer, IconButton, Menu, MenuItem,
@@ -11,6 +11,7 @@ import type { FaskesRef, ParamUrl, PenggunaFkrtl, SaringanPengguna, StatusPenggu
 import { galatApi, type PetaRingkasProfil } from '../lib/profilFaskes';
 import { DaftarFaskes } from './penggunaFkrtl/DaftarFaskes';
 import { DetailFaskes } from './penggunaFkrtl/DetailFaskes';
+import { KotakKabar } from './penggunaFkrtl/KotakKabar';
 import { STATUS, type Kabar } from './penggunaFkrtl/jenis';
 import { KerangkaMemuat } from './ui/KerangkaMemuat';
 
@@ -53,6 +54,7 @@ export function PenggunaFkrtlView() {
   const [menuAksi, setMenuAksi] = useState<{ anchor: HTMLElement; pengguna: PenggunaFkrtl; emailFaskes?: string | null } | null>(null);
   const [konfirmasi, setKonfirmasi] = useState<Konfirmasi | null>(null);
   const [kabar, setKabar] = useState<Kabar | null>(null);
+  const tutupKabar = useCallback(() => setKabar(null), []);
   const tombolTambahDetail = useRef<HTMLButtonElement>(null);
 
   const data = query.data;
@@ -102,7 +104,13 @@ export function PenggunaFkrtlView() {
     onError: error => setKabar({ jenis: 'error', teks: pesanGalat(error, 'Tautan setel sandi gagal dikirim.') }),
   });
 
-  const bukaForm = () => { setGalatForm(''); setFaskesTerkunci(false); setFormTerbuka(true); };
+  const bukaForm = () => {
+    // Isian dari "Tambah akun untuk faskes ini" yang dibatalkan tidak boleh terbawa: akun bisa tersimpan ke faskes yang salah.
+    if (faskesTerkunci) setForm({ faskes: null, nama: '', email: '' });
+    setGalatForm('');
+    setFaskesTerkunci(false);
+    setFormTerbuka(true);
+  };
   const bukaFormUntukFaskes = () => {
     const faskes = data?.faskes.find(f => f.kode_ppk.toUpperCase() === barisDetail?.kode_ppk);
     if (!faskes) return;
@@ -131,7 +139,7 @@ export function PenggunaFkrtlView() {
   };
 
   if (query.isPending) return <KerangkaMemuat label="Memuat pengguna FKRTL" />;
-  if (query.isError || !data) {
+  if (!data) {
     return <Paper elevation={0} sx={{ p: 4, borderRadius: 3 }} role="alert"><Typography variant="h3" component="h1" sx={{ mb: 1 }}>Pengguna FKRTL belum dapat dimuat</Typography><Typography color="text.secondary" sx={{ mb: 2 }}>{pesanGalat(query.error, 'Coba muat kembali sebentar lagi.')}</Typography><Button variant="contained" onClick={() => void query.refetch()}>Coba lagi</Button></Paper>;
   }
 
@@ -147,12 +155,14 @@ export function PenggunaFkrtlView() {
 
     {!data.siap && <Alert severity="warning" sx={{ mb: 3 }}>Pengelolaan akun belum dikonfigurasi. Super Admin perlu mengisi aplikasi Management API Auth0 dan ID peran Petugas RS di pengaturan Vercel, lalu memuat ulang halaman ini.</Alert>}
 
+    {query.isError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" disabled={query.isFetching} onClick={() => void query.refetch()}>Coba lagi</Button>}>Daftar akun belum dapat diperbarui. {pesanGalat(query.error, '')}</Alert>}
+
     <ToggleButtonGroup exclusive value={param.tampilan} aria-label="Tampilan" onChange={(_, tampilan: ParamUrl['tampilan'] | null) => { if (tampilan) ubahParam({ tampilan, faskes: null }); }} sx={{ mb: 2, '& .MuiToggleButton-root': { minHeight: 44, px: 2.5, textTransform: 'none' } }}>
       <ToggleButton value="faskes">Per faskes</ToggleButton>
       <ToggleButton value="akun">Per akun</ToggleButton>
     </ToggleButtonGroup>
 
-    {perFaskes ? ringkasProfil.isPending ? <KerangkaMemuat label="Memuat faskes dan akun" /> : <>
+    {perFaskes ? !ringkasProfil.isFetched ? <KerangkaMemuat label="Memuat faskes dan akun" /> : <>
       {ringkasProfil.isError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" disabled={ringkasProfil.isFetching} onClick={() => void ringkasProfil.refetch()}>Coba lagi</Button>}>Kelengkapan profil faskes belum dapat dimuat. {pesanGalat(ringkasProfil.error, '')}</Alert>}
       <DaftarFaskes baris={baris} kabupaten={kabupaten} profilTermuat={Boolean(ringkasProfil.data)} onDetail={kode => ubahParam({ faskes: kode })} />
     </> : <Paper elevation={0} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3 }}>
@@ -190,11 +200,12 @@ export function PenggunaFkrtlView() {
       baris={barisDetail} siap={data.siap} pakaiUsername={data.pakai_username === true}
       tawarkanLihatPin={param.lihatPin} onTawaranSelesai={() => ubahParam({ lihatPin: false })}
       onTutup={() => ubahParam({ faskes: null, lihatPin: false })} onKabar={setKabar}
+      kabar={sandiTampil ? null : kabar} onTutupKabar={tutupKabar}
       onMenuAksi={(anchor, pengguna, emailFaskes) => setMenuAksi({ anchor, pengguna, emailFaskes })}
       onTambahAkun={bukaFormUntukFaskes} refTambah={tombolTambahDetail}
     />
 
-    <Snackbar open={Boolean(kabar)} autoHideDuration={kabar?.jenis === 'error' ? null : 6000} onClose={(_, alasan) => { if (alasan !== 'clickaway') setKabar(null); }} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
+    <Snackbar open={Boolean(kabar) && !barisDetail && !sandiTampil} autoHideDuration={kabar?.jenis === 'error' ? null : 6000} onClose={(_, alasan) => { if (alasan !== 'clickaway') setKabar(null); }} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}>
       {kabar ? <Alert severity={kabar.jenis} variant="filled" onClose={() => setKabar(null)} sx={{ width: '100%' }}>{kabar.teks}</Alert> : undefined}
     </Snackbar>
 
@@ -203,8 +214,8 @@ export function PenggunaFkrtlView() {
         <MenuItem key="atur" onClick={() => { setKonfirmasi({ jenis: 'atur-ulang', pengguna: menuAksi.pengguna }); setMenuAksi(null); }}>Atur ulang sandi awal</MenuItem>,
         <MenuItem key="email" onClick={() => { undangan.mutate(menuAksi.pengguna.user_id); setMenuAksi(null); }}>Kirim email setel sandi</MenuItem>,
         menuAksi.emailFaskes !== undefined
-          ? <MenuItem key="tautan-faskes" disabled={!menuAksi.emailFaskes || tautanFaskes.isPending} onClick={() => { tautanFaskes.mutate(menuAksi.pengguna.user_id); setMenuAksi(null); }}>
-            <Box>Kirim tautan setel sandi ke email faskes{!menuAksi.emailFaskes && <Typography variant="caption" component="p">Faskes ini belum punya email faskes terverifikasi.</Typography>}</Box>
+          ? <MenuItem key="tautan-faskes" sx={{ whiteSpace: 'normal', '&.Mui-disabled': { opacity: 1 } }} disabled={!menuAksi.emailFaskes || tautanFaskes.isPending} onClick={() => { tautanFaskes.mutate(menuAksi.pengguna.user_id); setMenuAksi(null); }}>
+            <Box sx={{ color: !menuAksi.emailFaskes || tautanFaskes.isPending ? 'text.disabled' : undefined }}>Kirim tautan setel sandi ke email faskes{!menuAksi.emailFaskes && <Typography variant="caption" component="p" color="text.secondary">Faskes ini belum punya email faskes terverifikasi.</Typography>}</Box>
           </MenuItem>
           : null,
         data.pakai_username && !menuAksi.pengguna.username
@@ -242,6 +253,7 @@ export function PenggunaFkrtlView() {
       {sandiTampil && <>
         <DialogTitle id="sandi-awal-judul">{sandiTampil.judul}</DialogTitle>
         <DialogContent>
+          <KotakKabar kabar={kabar} onTutup={tutupKabar} />
           {sandiTampil.username && <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
             <Typography variant="body2" sx={{ flex: 1 }}>Nama pengguna: <Box component="strong" sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', overflowWrap: 'anywhere' }}>{sandiTampil.username}</Box></Typography>
             <Button size="small" startIcon={<IconCopy size={16} />} aria-label="Salin nama pengguna" onClick={() => void salinUsername()}>{usernameDisalin ? 'Tersalin' : 'Salin'}</Button>

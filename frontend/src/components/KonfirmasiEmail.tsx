@@ -8,6 +8,8 @@ import { ALERT_GALAT, TOMBOL, WARNA } from './gayaMasuk';
 // Halaman /konfirmasi-email, dibuka tanpa sesi: apiClient tidak dipakai karena selalu meminta token sesi.
 
 const JUDUL = { color: WARNA.judul, textAlign: 'center', outline: 'none' } as const;
+// Kartu masuk selalu putih, jadi warna Alert tidak boleh mengikuti tema gelap.
+const ALERT_BERHASIL = { bgcolor: WARNA.hijauLatar, color: WARNA.hijauTua, '& .MuiAlert-icon': { color: WARNA.hijauTua } } as const;
 const RUTE_PROFIL = '/profil-faskes';
 
 const TEKS: Record<Exclude<KeadaanKonfirmasiEmail, 'berhasil'> | 'tanpa_token', string> = {
@@ -16,7 +18,7 @@ const TEKS: Record<Exclude<KeadaanKonfirmasiEmail, 'berhasil'> | 'tanpa_token', 
   dicabut: 'Penggantian ini sudah dibatalkan atau diganti tautan baru.',
   kedaluwarsa: 'Tautan sudah kedaluwarsa. Minta tautan baru dari halaman profil faskes.',
   galat: 'Email belum bisa diganti. Coba lagi beberapa saat lagi.',
-  tanpa_token: 'Tautan ini tidak lengkap. Buka lagi tautan dari email konfirmasi.',
+  tanpa_token: 'Tautan tidak terbaca. Bila tadi sudah muncul pesan berhasil, email faskes sudah diganti; bila belum, buka lagi tautan dari email konfirmasi.',
 };
 
 type Hasil = { keadaan: KeadaanKonfirmasiEmail | 'tanpa_token'; emailBaru: string };
@@ -50,12 +52,12 @@ export function KonfirmasiEmail() {
   const { keadaan } = hasil;
   return <Kartu>
     <Stack spacing={2.5} sx={{ width: '100%' }}>
-      <Typography ref={judul} tabIndex={-1} component="h1" variant="h2" sx={JUDUL}>{keadaan === 'berhasil' ? 'Email faskes diganti' : 'Konfirmasi email faskes'}</Typography>
+      <Typography ref={judul} tabIndex={-1} aria-describedby="hasil-konfirmasi" component="h1" variant="h2" sx={JUDUL}>{keadaan === 'berhasil' ? 'Email faskes diganti' : 'Konfirmasi email faskes'}</Typography>
       {keadaan === 'berhasil'
-        ? <Box role="status"><Alert severity="success">Email faskes sudah diganti ke <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>{hasil.emailBaru}</Box>.</Alert></Box>
+        ? <Box id="hasil-konfirmasi" role="status"><Alert role="presentation" severity="success" sx={ALERT_BERHASIL}>Email faskes sudah diganti ke <Box component="strong" sx={{ overflowWrap: 'anywhere' }}>{hasil.emailBaru}</Box>.</Alert></Box>
         : keadaan === 'galat'
-          ? <Box role="alert"><Alert role="presentation" severity="error" sx={ALERT_GALAT}>{TEKS.galat}</Alert></Box>
-          : <Typography role="status" sx={{ color: WARNA.teks, textAlign: 'center' }}>{TEKS[keadaan]}</Typography>}
+          ? <Box id="hasil-konfirmasi" role="alert"><Alert role="presentation" severity="error" sx={ALERT_GALAT}>{TEKS.galat}</Alert></Box>
+          : <Typography id="hasil-konfirmasi" role="status" sx={{ color: WARNA.teks, textAlign: 'center' }}>{TEKS[keadaan]}</Typography>}
       {keadaan === 'galat'
         ? <Button fullWidth size="large" variant="contained" onClick={() => { kiriman.current = null; setHasil(null); setPercobaan(n => n + 1); }} sx={TOMBOL}>Coba lagi</Button>
         : <Button fullWidth size="large" variant="contained" href={RUTE_PROFIL} sx={TOMBOL}>Ke profil faskes</Button>}

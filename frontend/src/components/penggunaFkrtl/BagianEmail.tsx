@@ -73,7 +73,7 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
       <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{email}</Typography>
       <Chip size="small" variant="outlined" color="success" label="Terverifikasi" />
     </Stack> : <Typography variant="body2" color="text.secondary">Belum ada email faskes.</Typography>}
-    {permintaan && <Alert ref={kotakMenunggu} tabIndex={-1} severity={permintaan.kedaluwarsa_lewat ? 'warning' : 'info'} sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>
+    {permintaan && <Alert ref={kotakMenunggu} tabIndex={-1} role="status" severity={permintaan.kedaluwarsa_lewat ? 'warning' : 'info'} sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>
       {permintaan.kedaluwarsa_lewat
         ? `Tautan konfirmasi ke ${permintaan.email_baru} kedaluwarsa pada ${formatWib(permintaan.kedaluwarsa)} WIB. Kirim tautan baru atau batalkan penggantian.`
         : `Menunggu konfirmasi ke ${permintaan.email_baru} sejak ${formatWib(permintaan.dibuat_pada)} WIB, diminta oleh ${permintaan.oleh || 'petugas faskes'}. Berlaku sampai ${jamWib(permintaan.kedaluwarsa)} WIB.`}

@@ -9,12 +9,15 @@ import { formatWib, inisial } from '../../lib/profilFaskesLogika';
 import { KerangkaMemuat } from '../ui/KerangkaMemuat';
 import { BagianEmail } from './BagianEmail';
 import { BagianPin } from './BagianPin';
+import { KotakKabar } from './KotakKabar';
 import { STATUS, type Kabar } from './jenis';
 
 type Props = {
   baris: BarisFaskes | null; siap: boolean; pakaiUsername: boolean;
   tawarkanLihatPin: boolean; onTawaranSelesai: () => void;
   onTutup: () => void; onKabar: (kabar: Kabar) => void;
+  /** Kabar yang ditampilkan di dalam drawer selama terbuka. */
+  kabar: Kabar | null; onTutupKabar: () => void;
   /** emailFaskes undefined: akun tanpa faskes atau profil belum termuat. */
   onMenuAksi: (anchor: HTMLElement, pengguna: PenggunaFkrtl, emailFaskes: string | null | undefined) => void;
   onTambahAkun: () => void; refTambah: Ref<HTMLButtonElement>;
@@ -24,9 +27,9 @@ const ID_JUDUL = 'detail-faskes-judul';
 
 /** Isi dilepas begitu `baris` kosong, sebelum animasi tutup selesai, supaya PIN dan data PIC langsung hilang. */
 export function DetailFaskes(props: Props) {
-  const { baris, onTutup } = props;
+  const { baris, onTutup, kabar, onTutupKabar } = props;
   return <Drawer anchor="right" open={Boolean(baris)} onClose={onTutup} slotProps={{ paper: { role: 'dialog', 'aria-modal': true, 'aria-labelledby': ID_JUDUL, sx: { width: { xs: '100vw', sm: 520 }, maxWidth: '100vw', p: { xs: 2, sm: 3 } } } }}>
-    {baris && <IsiDetail key={baris.kode_ppk} {...props} baris={baris} />}
+    {baris && <><KotakKabar kabar={kabar} onTutup={onTutupKabar} /><IsiDetail key={baris.kode_ppk} {...props} baris={baris} /></>}
   </Drawer>;
 }
 

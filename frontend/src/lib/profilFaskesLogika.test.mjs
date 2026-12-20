@@ -36,6 +36,12 @@ test('validasi PIC mengembalikan semua galat sekaligus, urut nama-HP-email', () 
   assert.deepEqual(Object.keys(validasiPic({ nama: 'x'.repeat(81), hp: '081234567890', email: 'a@b.id' })), ['nama']);
 });
 
+test('selama fitur PIN mati hanya nama PIC yang diperiksa, karena nomor HP dan email tidak bisa diisi', () => {
+  assert.deepEqual(validasiPic({ nama: 'Ani Contoh', hp: '', email: '' }, false), {});
+  assert.deepEqual(Object.keys(validasiPic({ nama: 'Al', hp: '', email: '' }, false)), ['nama']);
+  assert.deepEqual(Object.keys(validasiPic({ nama: 'Ani Contoh', hp: '', email: '' })), ['hp']);
+});
+
 test('field yang dilindungi PIN dibandingkan setelah dinormalkan', () => {
   const awal = { pic_hp: '+6281234567890', pic_email: 'pic@contoh.id' };
   assert.deepEqual(fieldDilindungiBerubah(awal, { hp: '0812 3456 7890', email: ' PIC@contoh.id' }), []);

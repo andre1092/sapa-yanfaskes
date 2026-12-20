@@ -77,7 +77,7 @@ export function KartuIdentitas({ profil, onKabar }: { profil: ProfilFaskes; onKa
           event.target.value = ''; // berkas yang sama bisa dipilih lagi setelah gagal
           if (berkas) unggah.mutate(berkas);
         }} />
-        <Button ref={tombolGanti} variant="outlined" disabled={sibuk} aria-busy={unggah.isPending} onClick={() => pemilih.current?.click()} sx={{ minHeight: 44 }}>{unggah.isPending ? 'Mengunggah…' : 'Ganti logo'}</Button>
+        <Button ref={tombolGanti} variant="outlined" aria-disabled={sibuk} aria-busy={unggah.isPending} onClick={() => { if (!sibuk) pemilih.current?.click(); }} sx={{ minHeight: 44, opacity: sibuk ? 0.6 : 1 }}>{unggah.isPending ? 'Mengunggah…' : 'Ganti logo'}</Button>
         {profil.logo_ada && <Button color="error" disabled={sibuk} onClick={() => setTanyaHapus(true)} sx={{ minHeight: 44 }}>Hapus logo</Button>}
       </Stack>
       <Box sx={{ flex: 1, minWidth: 0 }}>
