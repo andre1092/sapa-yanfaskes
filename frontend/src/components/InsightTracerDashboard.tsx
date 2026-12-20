@@ -17,6 +17,7 @@ import { useSession } from '../auth/useSession';
 import { namaTampilan, peranTampilan } from '../lib/namaTampilan';
 import { apiClient } from '../lib/apiClient';
 import { GantiSandiWajib } from './GantiSandiWajib';
+import { MenuAkun } from './MenuAkun';
 import { PemberitahuanKeamanan, type TautanInternal } from './PemberitahuanKeamanan';
 import { belumDibaca } from '../lib/pemberitahuan';
 import { adaPerubahan, tandaiPerubahan } from '../lib/perubahanBelumDisimpan';
@@ -74,7 +75,8 @@ const sections = [
   { label: 'Pemantauan', items: [['Home', 'Beranda'], ['Pemanfaatan Antrol FKRTL', 'Antrean online FKRTL'], ['Capaian Kepatuhan FKTP', 'Antrean online FKTP'], ['Monitoring LARAS', 'Monitoring LARAS'], ['Monitoring Surat Kontrol', 'Monitoring Surat Kontrol'], ['Monitoring Kessan FKRTL', 'Monitoring Kessan FKRTL']] },
   { label: 'Laporan', items: [['Capaian Kepatuhan FKRTL', 'Kepatuhan FKRTL']] },
   { label: 'Administrasi', items: [['Integration', 'Integrasi data'], ['Logs', 'Log aktivitas'], ['Pengguna FKRTL', 'Pengguna FKRTL'], ['Validation Rules', 'Pengaturan']] },
-  // Pengaturan akun hanya di mode bff, Profil faskes hanya untuk Petugas RS di mode lama; lihat lib/fiturMode.ts dan lib/izinPeran.ts.
+  // Tampil di menu chip nama, bukan di sidebar. Pengaturan akun hanya di mode bff, Profil faskes hanya untuk Petugas RS
+  // di mode lama; lihat lib/fiturMode.ts dan lib/izinPeran.ts.
   { label: 'Akun', items: [['Profil faskes', 'Profil faskes'], ['Pengaturan akun', 'Pengaturan akun']] },
 ];
 const labelFor = (menu: string) => sections.flatMap(section => section.items).find(([key]) => key === menu)?.[1] || menu;
@@ -137,6 +139,7 @@ export const InsightTracerDashboard: React.FC = () => {
   });
   const jumlahPemberitahuan = belumDibaca(pemberitahuan.data).length;
   const sectionsBoleh = saringBagianMenu(sections, user?.role, mode);
+  const itemAkun = sectionsBoleh.find(b => b.label === 'Akun')?.items ?? [];
   const { effectiveTheme, setTheme } = useThemeStore();
   const nama = namaTampilan(user);
   const peran = peranTampilan(user?.role);
@@ -145,7 +148,8 @@ export const InsightTracerDashboard: React.FC = () => {
   const profilRs = useQuery<ProfilFaskes, Error>({
     queryKey: ['profil-rs'],
     queryFn: async ({ signal }) => (await apiClient.get<ProfilFaskes>('/api/v1/profil-rs', { signal, timeout: 20000 })).data,
-    enabled: petugasSiap && activeMenu === 'Home', staleTime: 30 * 1000, retry: 1,
+    // Semua halaman: nama faskes tampil di menu chip nama. Tanpa muat ulang saat jendela kembali fokus: 403 tercatat di audit.
+    enabled: petugasSiap, staleTime: 30 * 1000, retry: 1, refetchOnWindowFocus: false,
   });
   useEffect(() => {
     // Alamat di bilah browser ikut menjadi /home saat yang tampil Beranda.
@@ -231,15 +235,13 @@ export const InsightTracerDashboard: React.FC = () => {
   const tautanInternal = (key: string): TautanInternal => ({ href: MENU_TO_ROUTE[key], onClick: event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); handleMenuSelect(key); } } });
 
   const navigation = <FloatingSidebar
-    sections={sectionsBoleh} routes={MENU_TO_ROUTE}
+    sections={sectionsBoleh.filter(b => b.label !== 'Akun')} routes={MENU_TO_ROUTE}
     activeMenu={activeMenu} onNavigate={handleMenuSelect}
     userName={nama} userRole={peran}
     dark={effectiveTheme === 'dark'} onToggleTheme={gantiTema}
-    onLogout={() => { setMobileMenuOpen(false); setShowLogoutModal(true); }}
     onSearch={() => { setMobileMenuOpen(false); setSearchOpen(true); }}
     mobile={!desktop} onClose={() => setMobileMenuOpen(false)}
     pinned={sidebarPinned} onTogglePin={() => setSidebarPinned(value => !value)} renderIcon={name => <NavIcon name={name} />}
-    penanda={jumlahPemberitahuan > 0 ? { 'Profil faskes': 'ada pemberitahuan keamanan' } : undefined}
   />;
 
   if (petugasRs && statusAkun.isPending) return <KerangkaMemuat label="Memeriksa akun" />;
@@ -261,7 +263,8 @@ export const InsightTracerDashboard: React.FC = () => {
         <Box sx={{ flexGrow: 1 }} />
         <IconButton aria-label="Cari menu" onClick={() => setSearchOpen(true)} sx={{ display: { sm: 'none' } }}><IconSearch size={20} /></IconButton>
         <IconButton aria-label={effectiveTheme === 'dark' ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={gantiTema} className="sapa-ikon-tukar" sx={{ color: 'secondary.main', bgcolor: 'secondary.light', borderRadius: 2 }}>{effectiveTheme === 'dark' ? <IconSun size={20} /> : <IconMoon size={20} />}</IconButton>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.default', borderRadius: 6, py: 0.5, pl: 0.5, pr: { xs: 0.5, sm: 2 } }}><Avatar sx={{ bgcolor: 'secondary.light', color: 'secondary.main' }}>{nama.slice(0, 1).toUpperCase()}</Avatar><Box sx={{ display: { xs: 'none', md: 'block' } }}><Typography variant="subtitle2">{nama}</Typography><Typography variant="caption" color="text.secondary">{peran}</Typography></Box></Box>
+        <MenuAkun nama={nama} email={user?.email ?? ''} peran={peran} namaFaskes={profilRs.data?.faskes.nama_ppk} item={itemAkun} jumlahPemberitahuan={jumlahPemberitahuan}
+          href={key => MENU_TO_ROUTE[key]} onPilih={handleMenuSelect} onKeluar={() => setShowLogoutModal(true)} />
       </Toolbar>
     </AppBar>
     {desktop ? navigation : <Drawer variant="temporary" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} slotProps={{ paper: { sx: { width: 'min(264px, 100vw)', border: 0, bgcolor: 'transparent', backgroundImage: 'none', boxShadow: 'none' } } }}>{navigation}</Drawer>}
