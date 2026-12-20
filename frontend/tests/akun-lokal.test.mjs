@@ -507,7 +507,18 @@ test('dasbor: menu Pengguna FKRTL tersembunyi di mode bff dan tetap ada di mode 
   const nav = html.match(/<nav\b[^>]*aria-label="Menu utama"[^>]*>([\s\S]*?)<\/nav>/);
   assert.ok(nav, 'navigasi utama dirender');
   assert.doesNotMatch(nav[1], /Pengguna FKRTL/);
-  assert.match(nav[1], /href="\/pengaturan-akun"/);
+  // Revisi 21 Des: menu akun pindah ke chip nama di kanan atas; sidebar tidak lagi memuat bagian Akun.
+  assert.doesNotMatch(nav[1], /pengaturan-akun/);
+  assert.match(html, /<button\b[^>]*aria-label="Menu akun [^"]+"[^>]*>/);
+});
+
+test('dasbor: Super Admin di mode lama membuka menu akun dari chip nama; sidebar tanpa bagian Akun', async () => {
+  const html = await renderDasbor({ pathname: '/home', mode: 'auth0' });
+  const nav = html.match(/<nav\b[^>]*aria-label="Menu utama"[^>]*>([\s\S]*?)<\/nav>/)?.[1] ?? '';
+  assert.ok(nav.includes('Pengguna FKRTL'), 'navigasi utama dirender');
+  assert.doesNotMatch(nav, /profil-faskes|pengaturan-akun/);
+  const tombol = html.match(/<button\b[^>]*aria-label="Menu akun Admin Uji"[^>]*>/)?.[0] ?? '';
+  assert.match(tombol, /aria-haspopup="menu"/);
 });
 
 async function renderDasbor({ pathname, mode, peran = 'Super Admin' }) {
