@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./session.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { akunSama, masukUlangDiPopup, tujuanMasukUlang, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { akunBerganti, akunSama, tokenMilikAkun, masukUlangDiPopup, tujuanMasukUlang, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 globalThis.window = { location: { origin: 'https://sapa.example' } };
 
 test('return path permits local routes and rejects external or ambiguous redirects', () => {
@@ -18,18 +18,31 @@ test('login ulang hanya sah untuk akun yang sama; identitas yang tidak diketahui
   assert.equal(akunSama('auth0|1', undefined), false);
   assert.equal(akunSama(undefined, undefined), false);
 });
-test('login ulang lewat popup: akun berbeda bukan berhasil, dan data akun semula dibuang', async () => {
+test('login ulang lewat popup: akun berbeda bukan berhasil', async () => {
   const jalankan = async (subLama, subBaru) => {
     const urutan = [];
     const hasil = await masukUlangDiPopup({
-      subLama, buka: async () => { urutan.push('popup'); }, subBaru: async () => { urutan.push('sub'); return subBaru; }, kosongkan: () => urutan.push('kosongkan'),
+      subLama, buka: async () => { urutan.push('popup'); }, subBaru: async () => { urutan.push('sub'); return subBaru; },
     });
     return { hasil, urutan };
   };
   assert.deepEqual(await jalankan('auth0|1', 'auth0|1'), { hasil: 'berhasil', urutan: ['popup', 'sub'] });
-  assert.deepEqual(await jalankan('auth0|1', 'auth0|2'), { hasil: 'akun_lain', urutan: ['popup', 'sub', 'kosongkan'] });
-  assert.deepEqual(await jalankan('auth0|1', undefined), { hasil: 'akun_lain', urutan: ['popup', 'sub', 'kosongkan'] });
-  await assert.rejects(masukUlangDiPopup({ subLama: 'auth0|1', buka: async () => { throw new Error('dibatalkan'); }, subBaru: async () => 'auth0|1', kosongkan: () => assert.fail('tidak boleh dikosongkan') }));
+  assert.deepEqual(await jalankan('auth0|1', 'auth0|2'), { hasil: 'akun_lain', urutan: ['popup', 'sub'] });
+  assert.deepEqual(await jalankan('auth0|1', undefined), { hasil: 'akun_lain', urutan: ['popup', 'sub'] });
+  await assert.rejects(masukUlangDiPopup({ subLama: 'auth0|1', buka: async () => { throw new Error('dibatalkan'); }, subBaru: async () => 'auth0|1' }));
+});
+test('akun dianggap berganti bila pemilik layar bukan lagi akun sesi; login pertama bukan pergantian', () => {
+  assert.equal(akunBerganti(undefined, 'auth0|1'), false);
+  assert.equal(akunBerganti('auth0|1', 'auth0|1'), false);
+  assert.equal(akunBerganti('auth0|1', 'auth0|2'), true);
+  assert.equal(akunBerganti('auth0|1', undefined), true); // sesi berakhir: data akun lama juga dibuang
+});
+test('permintaan akun lama tidak memakai token akun baru, kapan pun akun sesi berganti', async () => {
+  let sesi = 'auth0|1';
+  const ambil = (subBaru) => tokenMilikAkun({ sub: 'auth0|1', ambilToken: async () => { sesi = subBaru; return `token ${subBaru}`; }, subSekarang: async () => sesi });
+  assert.equal(await ambil('auth0|1'), 'token auth0|1');
+  await assert.rejects(ambil('auth0|2'), /akun/i); // login popup yang terlambat baru terlihat saat token diperbarui
+  await assert.rejects(ambil(undefined), /akun/i);
 });
 test('login ulang lewat pengalihan: akun berbeda tidak ditawari melihat PIN', () => {
   const tujuan = '/pengguna-fkrtl?tampilan=faskes&faskes=9999S999&lihat-pin=1';

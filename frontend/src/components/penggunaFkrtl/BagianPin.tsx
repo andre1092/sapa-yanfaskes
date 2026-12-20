@@ -6,7 +6,7 @@ import {
 } from '@mui/material';
 import { IconEye } from '@tabler/icons-react';
 import { apiClient } from '../../lib/apiClient';
-import { galatApi, PESAN_AKUN_LAIN, PESAN_MASUK_ULANG, type StatusPin } from '../../lib/profilFaskes';
+import { galatApi, PESAN_MASUK_ULANG, type StatusPin } from '../../lib/profilFaskes';
 import { statusPinTeks } from '../../lib/penggunaFkrtl';
 import { useSession } from '../../auth/useSession';
 import type { Kabar } from './jenis';
@@ -98,13 +98,9 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
     setMenungguMasuk(true);
     const hasil = await sesi.masukUlang(`/pengguna-fkrtl?tampilan=faskes&faskes=${encodeURIComponent(kode)}&lihat-pin=1`);
     setMenungguMasuk(false);
-    if (hasil === 'akun_lain') {
-      setDialog(null);
-      onKabar({ jenis: 'error', teks: PESAN_AKUN_LAIN });
-      return;
-    }
-    // Layar sudah ditinggalkan: melihat PIN hanya akan memakai kuota dan memberi tahu faskes tanpa PIN tampil.
-    if (!terpasang.current) return;
+    // Akun lain: SesiAuth0 memasang ulang layar dan pesannya tampil dari penanda di alamat. Layar sudah ditinggalkan:
+    // melihat PIN hanya akan memakai kuota dan memberi tahu faskes tanpa PIN tampil.
+    if (hasil === 'akun_lain' || !terpasang.current) return;
     if (hasil === 'berhasil') bukaPin(true);
     else setPesanDialog(TEKS_HASIL[hasil]);
   };
