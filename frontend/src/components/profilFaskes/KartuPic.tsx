@@ -30,6 +30,7 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
   const [dialogBuka, setDialogBuka] = useState(false);
   // Disimpan saat dialog dibuka: setelah tersimpan tidak ada lagi yang berubah, sedangkan dialog masih memudar.
   const [untuk, setUntuk] = useState('');
+  const refBentrok = useRef<HTMLDivElement>(null);
   const refNama = useRef<HTMLInputElement>(null);
   const refHp = useRef<HTMLInputElement>(null);
   const refEmail = useRef<HTMLInputElement>(null);
@@ -108,7 +109,7 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
         {bidang('nama', refNama, 'Nama PIC', '3–80 karakter.', { maxLength: 80 }, true)}
         {bidang('hp', refHp, 'Nomor HP PIC', 'Contoh: 0812 3456 7890', { inputMode: 'tel', maxLength: 24 }, true)}
         {bidang('email', refEmail, 'Email PIC', 'Opsional.', { inputMode: 'email', maxLength: 254 })}
-        {bentrok && <Alert severity="warning" action={<Button color="inherit" disabled={muat.isPending} onClick={() => muat.mutate()} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>Muat ulang</Button>}>{bentrok}</Alert>}
+        {bentrok && <Alert ref={refBentrok} tabIndex={-1} severity="warning" action={<Button color="inherit" disabled={muat.isPending} onClick={() => muat.mutate()} sx={{ minHeight: 44, whiteSpace: 'nowrap' }}>Muat ulang</Button>}>{bentrok}</Alert>}
         {galatSimpan && <Alert severity="error">{galatSimpan}</Alert>}
         <Button type="submit" variant="contained" disabled={simpan.isPending} aria-busy={simpan.isPending} sx={{ minHeight: 44, alignSelf: { sm: 'flex-start' } }}>{simpan.isPending ? 'Menyimpan…' : 'Simpan perubahan'}</Button>
       </Stack>
@@ -116,6 +117,7 @@ export function KartuPic({ profil, pin, muatUlang, onStatusPin, onBuatPin, onKab
 
     <DialogPin buka={dialogBuka} judul="Masukkan PIN profil" untuk={untuk} teks={`Diperlukan untuk mengubah ${untuk}.`} tombol="Konfirmasi" tombolProses="Menyimpan…"
       pin={pin} kirim={kirim} onStatusPin={onStatusPin} onBuatPin={onBuatPin} onTutup={() => setDialogBuka(false)}
+      onSetelahTutup={() => { if (bentrok) refBentrok.current?.focus(); }}
       onGalatLain={g => { const ya = tampilBentrok(g); if (ya) setDialogBuka(false); return ya; }} />
   </Kartu>;
 }

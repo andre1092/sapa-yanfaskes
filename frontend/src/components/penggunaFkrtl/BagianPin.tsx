@@ -83,7 +83,8 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
           return;
         }
         setDialog(null);
-        setGalat(status === 403 ? `Akses ditolak. ${pesan}` : pesan);
+        // Dari dialog masuk ulang, galat menunggu dialognya selesai menutup supaya diumumkan.
+        setTimeout(() => setGalat(status === 403 ? `Akses ditolak. ${pesan}` : pesan), setelahMasukUlang ? TUNGGU_DIALOG_MS : 0);
         if (status === 404) onBerubah();
       },
       onSettled: () => lihat.reset(),
@@ -148,8 +149,10 @@ export function BagianPin({ kode, nama, pin, tawarkanLihat, onTawaranSelesai, on
         <DialogContentText>{dialog === 'lihat'
           ? `Masuk ulang selesai. PIN tampil ${DETIK_TAMPIL} detik, dicatat di log audit, dan diberitahukan ke faskes.`
           : 'Demi keamanan, masuk ulang lewat Auth0. Melihat PIN dicatat di log audit dan diberitahukan ke faskes.'}</DialogContentText>
-        <Box role="status">{menungguMasuk && <Typography variant="body2" sx={{ mt: 2 }}>Selesaikan login di jendela yang terbuka. Tutup jendela itu untuk membatalkan.</Typography>}</Box>
-        {pesanDialog && <Alert severity="warning" role="status" sx={{ mt: 2 }}>{pesanDialog}</Alert>}
+        <Box role="status">
+          {menungguMasuk && <Typography variant="body2" sx={{ mt: 2 }}>Selesaikan login di jendela yang terbuka. Tutup jendela itu untuk membatalkan.</Typography>}
+          {pesanDialog && <Alert severity="warning" role="presentation" sx={{ mt: 2 }}>{pesanDialog}</Alert>}
+        </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={() => setDialog(null)} disabled={sibuk} sx={{ minHeight: 44 }}>Batal</Button>

@@ -72,6 +72,7 @@ export function PenggunaFkrtlView() {
     onSuccess: hasil => {
       setFormTerbuka(false);
       setForm({ faskes: null, nama: '', email: '' });
+      setKabar(null); // galat percobaan sebelumnya tidak boleh tampil di atas sandi baru
       setSandiTampil({ judul: 'Akun dibuat', nama: hasil.pengguna.nama, email: hasil.pengguna.email, username: hasil.pengguna.username, sandi: hasil.sandi_awal, userId: hasil.pengguna.user_id });
       void muatUlang();
     },
@@ -79,7 +80,7 @@ export function PenggunaFkrtlView() {
   });
   const aturUlang = useMutation({
     mutationFn: async (p: PenggunaFkrtl) => (await apiClient.post<{ sandi_awal: string; sesi_dihapus?: boolean }>(`/api/v1/pengguna-fkrtl/${idAman(p.user_id)}/atur-ulang-sandi`)).data,
-    onSuccess: (hasil, p) => { setSandiTampil({ judul: 'Sandi diatur ulang', nama: p.nama, email: p.email, username: p.username, sandi: hasil.sandi_awal, userId: p.user_id, sesiLamaTerbuka: hasil.sesi_dihapus === false }); void muatUlang(); },
+    onSuccess: (hasil, p) => { setKabar(null); setSandiTampil({ judul: 'Sandi diatur ulang', nama: p.nama, email: p.email, username: p.username, sandi: hasil.sandi_awal, userId: p.user_id, sesiLamaTerbuka: hasil.sesi_dihapus === false }); void muatUlang(); },
     onError: error => setKabar({ jenis: 'error', teks: pesanGalat(error, 'Sandi gagal diatur ulang.') }),
   });
   const ubahAktif = useMutation({
@@ -164,7 +165,7 @@ export function PenggunaFkrtlView() {
 
     {perFaskes ? !ringkasProfil.isFetched ? <KerangkaMemuat label="Memuat faskes dan akun" /> : <>
       {ringkasProfil.isError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" disabled={ringkasProfil.isFetching} onClick={() => void ringkasProfil.refetch()}>Coba lagi</Button>}>Kelengkapan profil faskes belum dapat dimuat. {pesanGalat(ringkasProfil.error, '')}</Alert>}
-      <DaftarFaskes baris={baris} kabupaten={kabupaten} profilTermuat={Boolean(ringkasProfil.data)} onDetail={kode => ubahParam({ faskes: kode })} />
+      <DaftarFaskes baris={baris} kabupaten={kabupaten} profilTermuat={Boolean(ringkasProfil.data)} onDetail={kode => { setKabar(null); ubahParam({ faskes: kode }); }} />
     </> : <Paper elevation={0} sx={{ p: { xs: 2, md: 3 }, borderRadius: 3 }}>
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '2fr 1fr 1fr' }, mb: 2 }}>
         <TextField label="Cari nama, nama pengguna, email, atau faskes" type="search" value={saring.cari} onChange={event => setSaring(s => ({ ...s, cari: event.target.value }))} />

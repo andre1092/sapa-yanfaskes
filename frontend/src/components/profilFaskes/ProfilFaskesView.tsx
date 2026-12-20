@@ -47,7 +47,8 @@ export function ProfilFaskesView() {
 
   const data = profil.data;
   const segarkanPin = () => void queryClient.invalidateQueries({ queryKey: KUNCI_PIN });
-  const umum = { pin: pin.data, onStatusPin: segarkanPin, onKabar: setKabar };
+  // Ditunda sampai dialog PIN selesai menutup; sebelum itu Snackbar masih aria-hidden dan tidak diumumkan.
+  const umum = { pin: pin.data, onStatusPin: segarkanPin, onKabar: (k: Kabar) => { setTimeout(() => setKabar(k), 300); } };
   const bukaDialogPin = () => setDialogPin(true);
 
   return <Box className="sapa-page">

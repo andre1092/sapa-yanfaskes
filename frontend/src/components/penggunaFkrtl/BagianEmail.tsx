@@ -20,6 +20,7 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
   const [isian, setIsian] = useState('');
   const [galatField, setGalatField] = useState('');
   const [galat, setGalat] = useState('');
+  const refIsian = useRef<HTMLInputElement>(null);
   const tombolGanti = useRef<HTMLButtonElement>(null);
   const kotakMenunggu = useRef<HTMLDivElement>(null);
   const fokusMenunggu = useRef(false);
@@ -35,7 +36,7 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
     },
     onError: error => {
       const { status, pesan } = galatApi(error, 'Tautan belum dapat dikirim. Coba lagi.');
-      if (status === 400) { setGalatField(pesan); return; }
+      if (status === 400) { setGalatField(pesan); refIsian.current?.focus(); return; }
       setGalat(pesan);
       // Bila email gagal terkirim, server sudah mencabut permintaan lama.
       if (status === 503) onBerubah();
@@ -63,7 +64,8 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
     setGalat('');
     const salah = !baru || !emailSah(baru) ? 'Format email belum benar.' : baru === email ? 'Ini sudah email faskes saat ini.' : '';
     setGalatField(salah);
-    if (baru && !salah) kirim.mutate(baru);
+    if (salah) refIsian.current?.focus();
+    else if (baru) kirim.mutate(baru);
   };
   const judul = email ? 'Ganti email faskes' : 'Tambah email faskes';
 
@@ -88,7 +90,7 @@ export function BagianEmail({ kode, email, permintaan, onKabar, onBerubah }: Pro
         <DialogTitle id="ganti-email-judul">{judul}</DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ mb: 2 }}>Tautan konfirmasi dikirim ke email baru dan berlaku 30 menit. {email && 'Email lama tetap berlaku sampai tautan itu dibuka, lalu menerima pemberitahuan. '}Permintaan ini dicatat di log dan diberitahukan ke faskes.</DialogContentText>
-          <TextField autoFocus fullWidth required type="email" label="Email baru" value={isian} autoComplete="off" error={Boolean(galatField)} helperText={galatField} onChange={event => { setIsian(event.target.value); setGalatField(''); }} slotProps={{ htmlInput: { maxLength: 254 } }} />
+          <TextField inputRef={refIsian} autoFocus fullWidth required type="email" label="Email baru" value={isian} autoComplete="off" error={Boolean(galatField)} helperText={galatField} onChange={event => { setIsian(event.target.value); setGalatField(''); }} slotProps={{ htmlInput: { maxLength: 254 } }} />
           {permintaan && !permintaan.kedaluwarsa_lewat && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>Tautan yang sudah dikirim tidak berlaku lagi setelah tautan baru dikirim.</Typography>}
           {galat && <Alert severity="error" sx={{ mt: 2 }}>{galat}</Alert>}
         </DialogContent>

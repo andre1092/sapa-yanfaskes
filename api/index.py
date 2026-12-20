@@ -1183,7 +1183,7 @@ async def konfirmasi_email_rs(request: Request):
     request.state.audit_detail = hasil["kode_ppk"]  # tanpa alamat dan token
     if hasil["email_lama"]:
         nama = html.escape((await run_in_threadpool(_identitas_faskes, hasil["kode_ppk"]))["nama_ppk"] or hasil["kode_ppk"])
-        waktu = datetime.now(WIB).strftime("%d-%m-%Y %H:%M")
+        waktu = datetime.now(WIB).strftime("%d/%m/%Y %H:%M")
         isi = (f"<p>Email faskes {nama} di SAPA diganti ke {html.escape(_samarkan_email(hasil['email_baru']))} pada "
                f"{waktu} WIB.</p><p>Bila ini bukan Anda, hubungi Super Admin SAPA.</p>")
         await run_in_threadpool(_kirim_email, hasil["email_lama"], "[SAPA YANFASKES] Email faskes diganti", isi)
