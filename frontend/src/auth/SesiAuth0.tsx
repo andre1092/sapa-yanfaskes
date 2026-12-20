@@ -1,16 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Auth0Provider, useAuth0 } from '@auth0/auth0-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Auth0Provider, PopupCancelledError, PopupOpenError, useAuth0 } from '@auth0/auth0-react';
 import { useAuthStore } from '../store/authStore';
-import { mapAuth0User, registerAuthSession, safeReturnTo } from './session';
+import { mapAuth0User, masukUlangDiPopup, registerAuthSession, safeReturnTo, tujuanMasukUlang } from './session';
 import { alamatSetelahMasuk, tujuanSetelahMasuk } from '../lib/halamanAwal';
 
-import { Context } from './useSession';
+import { Context, type HasilMasukUlang } from './useSession';
 
 // Mode login lama (SPA Auth0). Modul ini hanya dimuat lewat import() dinamis saat
 // GET /api/v1/auth/mode menjawab bff=false, sehingga SDK Auth0 tidak ikut di mode bff.
 
 function SessionBridge({ children }: { children: ReactNode }) {
-  const { isLoading, isAuthenticated, user, error, loginWithRedirect, getAccessTokenSilently, logout } = useAuth0();
+  const { isLoading, isAuthenticated, user, error, loginWithRedirect, getAccessTokenSilently, getAccessTokenWithPopup, getIdTokenClaims, logout } = useAuth0();
+  const queryClient = useQueryClient();
   const [loginError, setLoginError] = useState<string | null>(null);
   useEffect(() => {
     const mappedUser = !isLoading && isAuthenticated && user ? mapAuth0User(user, import.meta.env.VITE_AUTH0_ROLES_CLAIM || 'https://sapa-yanfaskes.com/roles') : null;
@@ -28,12 +30,32 @@ function SessionBridge({ children }: { children: ReactNode }) {
       await loginWithRedirect({ appState: { returnTo: safeReturnTo(tujuanSetelahMasuk(`${window.location.pathname}${window.location.search}${window.location.hash}`)) } });
     } catch { setLoginError('Tidak dapat membuka layanan masuk. Periksa koneksi lalu coba kembali.'); }
   };
+  // Popup lewat getAccessTokenWithPopup, bukan loginWithPopup: yang terakhir menelan galat dan membuat sesi tampak memuat.
+  const masukUlang = async (kembaliKe: string): Promise<HasilMasukUlang> => {
+    const authorizationParams = { prompt: 'login' as const, max_age: 0 };
+    try {
+      return await masukUlangDiPopup({
+        subLama: user?.sub,
+        buka: () => getAccessTokenWithPopup({ authorizationParams }, { timeoutInSeconds: 300 }),
+        subBaru: async () => (await getIdTokenClaims())?.sub,
+        // Sesi kini milik akun lain: data akun semula tidak boleh tertinggal di layar atau cache.
+        kosongkan: () => { void queryClient.resetQueries(); },
+      });
+    } catch (galat) {
+      if (galat instanceof PopupCancelledError) return 'dibatalkan';
+      if (!(galat instanceof PopupOpenError)) return 'gagal';
+    }
+    try {
+      await loginWithRedirect({ appState: { returnTo: safeReturnTo(kembaliKe), subLama: user?.sub ?? '' }, authorizationParams });
+      return 'diblokir';
+    } catch { return 'gagal'; }
+  };
   const authenticated = isAuthenticated && Boolean(user?.sub);
   const profil = authenticated && user ? { nama: user.name || user.nickname, email: user.email, foto: user.picture } : null;
   return <Context.Provider value={{
     ready: !isLoading, authenticated, configured: true,
     error: loginError || (error ? 'Sesi masuk tidak dapat diverifikasi. Silakan coba masuk kembali.' : null), login,
-    mode: 'auth0', muatUlang: async () => authenticated, profil,
+    mode: 'auth0', muatUlang: async () => authenticated, profil, masukUlang,
   }}>{children}</Context.Provider>;
 }
 
@@ -42,7 +64,7 @@ export default function SesiAuth0({ children }: { children: ReactNode }) {
   const clientId = import.meta.env.VITE_AUTH0_CLIENT_ID?.trim();
   const audience = import.meta.env.VITE_AUTH0_AUDIENCE?.trim();
   if (!domain || !clientId || !audience) return <Context.Provider value={{ ready: true, authenticated: false, configured: false, error: 'Layanan masuk belum dikonfigurasi. Hubungi administrator SAPA.', login: async () => {}, mode: 'auth0', muatUlang: async () => false, profil: null }}>{children}</Context.Provider>;
-  return <Auth0Provider domain={domain} clientId={clientId} cacheLocation="memory" authorizationParams={{ redirect_uri: window.location.origin, audience, scope: 'openid profile email' }} onRedirectCallback={state => {
-    window.history.replaceState({}, document.title, alamatSetelahMasuk(safeReturnTo(state?.returnTo)));
+  return <Auth0Provider domain={domain} clientId={clientId} cacheLocation="memory" authorizationParams={{ redirect_uri: window.location.origin, audience, scope: 'openid profile email' }} onRedirectCallback={(state, user) => {
+    window.history.replaceState({}, document.title, tujuanMasukUlang(alamatSetelahMasuk(safeReturnTo(state?.returnTo)), state?.subLama, user?.sub));
   }}><SessionBridge>{children}</SessionBridge></Auth0Provider>;
 }

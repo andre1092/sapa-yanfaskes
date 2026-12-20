@@ -267,6 +267,14 @@ def ambil_petugas(client, user_id: str) -> dict | None:
     return user if (user.get("app_metadata") or {}).get("sapa_peran") == PERAN_PETUGAS else None
 
 
+def buat_tiket_sandi(client, user_id: str) -> str:
+    """Tautan Auth0 untuk menyetel sandi satu akun (berlaku 24 jam). Rahasia: jangan dicatat atau dikembalikan ke peramban."""
+    data = {"user_id": user_id, "ttl_sec": 86400, "mark_email_as_verified": False}
+    if getattr(client, "spa_client_id", ""):
+        data["client_id"] = client.spa_client_id  # sesudah menyetel sandi, kembali ke halaman masuk SAPA
+    return client.request("POST", "/api/v2/tickets/password-change", json=data)["ticket"]
+
+
 def buat_petugas(client, nama: str, email: str, kode_ppk: str, nama_faskes: str = "") -> tuple[dict, str]:
     peran = role_id()
     sandi = buat_sandi_awal()

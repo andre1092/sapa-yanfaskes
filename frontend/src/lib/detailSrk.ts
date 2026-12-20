@@ -103,3 +103,10 @@ export function gabungDetailCsv(daftar: HasilBersih[]): HasilBersih {
   const baris = daftar.flatMap(h => h.csv.split('\r\n').slice(1).filter(Boolean));
   return { csv: `${[KIRIM.map(kutipCsv).join(','), ...baris].join('\r\n')}\r\n`, baris: baris.length, galat: null };
 }
+
+/** kodeAkun terisi untuk Petugas RS (dari respons `rs`): unduhan detail tetap terkunci ke faskes sendiri. */
+export function cakupanDetail(kodeRs: string, kodeAkun: string): { boleh: boolean; params: { faskes?: string } } {
+  // Server memaksa kode akun petugas, jadi parameter faskes tidak dikirim agar berkas tidak tampak milik faskes lain.
+  if (kodeAkun) return { boleh: !kodeRs || kodeRs === kodeAkun, params: {} };
+  return { boleh: true, params: kodeRs ? { faskes: kodeRs } : {} };
+}

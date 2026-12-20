@@ -41,6 +41,8 @@ def test_nama_pic_tanpa_pin_tetapi_hp_dan_email_pic_butuh_pin(db):
     hasil = _jalan(pf.simpan_pic(KODE, "Ani", "+6281234567890", "ani@rs.test", 1, PIN, "Petugas A"))
     profil = _jalan(pf.ambil_profil(KODE))
     assert hasil["versi"] == 2 and profil["pic_hp"] == "+6281234567890" and profil["pic_email"] == "ani@rs.test"
+    with pytest.raises(pf.PinDiperlukan):  # mengosongkan nomor tersimpan juga perubahan yang dilindungi
+        _jalan(pf.simpan_pic(KODE, "Ani", None, "ani@rs.test", 2, None, "Petugas A"))
 
 
 def test_pin_salah_saat_simpan_pic_dihitung_dan_data_tidak_berubah(db):

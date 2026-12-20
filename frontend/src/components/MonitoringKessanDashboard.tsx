@@ -345,8 +345,8 @@ export function MonitoringKessanDashboard() {
   const r = query.data;
   const memuat = query.isPending;
   const galat = query.isError && !r;
-  // Server tetap sumber kebenaran baris; peran sesi hanya dipakai sebelum respons ada (memuat dan galat).
-  const terkunci = r ? !!r.terkunci : user?.role === 'Petugas RS';
+  // Perintah CEO: semua peran melihat semua faskes; server tetap sumber kebenaran lewat `terkunci`.
+  const terkunci = !!r?.terkunci;
   const tersedia = r?.bulan_tersedia ?? [];
   const terbaru = tersedia[tersedia.length - 1] || '';
   const daftarKab = r ? KABUPATEN_URUT.filter(k => r.kabupaten.includes(k)).concat(r.kabupaten.filter(k => !KABUPATEN_URUT.includes(k))) : KABUPATEN_URUT;

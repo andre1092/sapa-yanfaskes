@@ -15,8 +15,9 @@ export function pilihTampilan(sesi: KeadaanTampilan, storeMasuk: boolean): Tampi
 /**
  * Apakah alamat bilah browser perlu dibawa ke /login. Saat mode login tidak dapat dibaca ('galat'),
  * alamat dibiarkan apa adanya: parameter kembalian layanan masuk lama (?code=…&state=…) harus tetap
- * ada sampai "Coba lagi" berhasil.
+ * ada sampai "Coba lagi" berhasil. Sesi yang sudah sah juga dibiarkan: store menyusul satu render kemudian,
+ * dan menulis /login di sela itu menghapus alamat tujuan (tautan langsung ke sebuah halaman).
  */
 export function perluAlamatMasuk(sesi: KeadaanTampilan, storeMasuk: boolean): boolean {
-  return sesi.ready && sesi.mode !== 'galat' && pilihTampilan(sesi, storeMasuk) === 'masuk';
+  return sesi.ready && !sesi.authenticated && sesi.mode !== 'galat' && pilihTampilan(sesi, storeMasuk) === 'masuk';
 }

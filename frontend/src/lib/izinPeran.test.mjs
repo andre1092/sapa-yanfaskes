@@ -50,6 +50,13 @@ test('Petugas RS: lihat dan unduh FKRTL, tanpa FKTP dan Administrasi', () => {
   }
 });
 
+test('menu Profil faskes hanya untuk Petugas RS', () => {
+  assert.equal(menuBoleh('Profil faskes', 'Petugas RS'), true);
+  for (const peran of ['viewer', 'Admin', 'Super Admin', undefined, null, '']) {
+    assert.equal(menuBoleh('Profil faskes', peran), false, String(peran));
+  }
+});
+
 test('menu Pengguna FKRTL hanya untuk Super Admin', () => {
   assert.equal(menuBoleh('Pengguna FKRTL', 'viewer'), false);
   assert.equal(menuBoleh('Pengguna FKRTL', 'Admin'), false);

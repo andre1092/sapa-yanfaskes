@@ -251,26 +251,25 @@ def test_chosen_month_and_missing_month(env):
     assert res.status_code == 400 and "<b>" not in res.text
 
 
-def test_petugas_sees_only_own_hospital_and_parameter_is_ignored(env):
+def test_petugas_sees_all_hospitals_and_own_rs(env):
     _, _, call, _ = env
     unggah(call)
     res = call("GET", "/api/v1/surat-kontrol/data?kode_ppk=0202R002&faskes=0202R002", roles=["Petugas RS"], sub="auth0|petugas-mawar")
     body = res.json()
-    assert body["terkunci"] is True and body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR"}
-    assert [f["kode"] for f in body["data"]["RJ"]["faskes"]] == ["0101R001"]
-    assert body["data"]["RJ"]["total"]["lt"] == 3513
-    # Tren dan Poli = total cabang berlabel (keputusan CEO 2b).
-    assert body["data"]["RJ"]["poli"] and body["data"]["RJ"]["tren"]
-    # Tidak ada baris atau kode RS lain di mana pun dalam JSON.
-    for lain in ("MELATI", "KENANGA", "0202R002", "0303S003"):
-        assert lain not in res.text
+    # Perintah CEO: halaman agregat dibuka untuk semua faskes; rs tetap milik akun (bukan dari parameter).
+    assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
+    assert body["terkunci"] is False and body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR"}
+    admin = call("GET", "/api/v1/surat-kontrol/data").json()
+    assert body["data"] == admin["data"] and body["kabupaten"] == admin["kabupaten"]
+    assert [f["kode"] for f in body["data"]["RJ"]["faskes"]] == [f["kode"] for f in admin["data"]["RJ"]["faskes"]]
+    assert "0202R002" in res.text
 
 
-def test_petugas_hospital_absent_this_month_gets_empty_rows(env):
+def test_petugas_hospital_absent_this_month_still_sees_others(env):
     _, _, call, _ = env
     unggah(call)
     body = call("GET", "/api/v1/surat-kontrol/data", roles=["Petugas RS"], sub="auth0|petugas-kenanga").json()
-    assert body["data"]["RJ"]["faskes"] == [] and body["data"]["RI"]["total"]["eq"] == 15
+    assert len(body["data"]["RJ"]["faskes"]) == 2 and body["terkunci"] is False
     assert body["rs"]["kode"] == "0303S003"
 
 
@@ -360,12 +359,12 @@ def test_data_includes_kabupaten_for_listed_hospitals(env, monkeypatch):
     assert kab == {"0101R001": "KAB. JEMBER", "0202R002": "KAB. LUMAJANG"}
 
 
-def test_petugas_gets_only_own_kabupaten(env, monkeypatch):
+def test_petugas_gets_all_kabupaten(env, monkeypatch):
     api, _, call, _ = env
     _ref(monkeypatch, api)
     unggah(call)
     res = call("GET", "/api/v1/surat-kontrol/data", roles=["Petugas RS"], sub="auth0|petugas-mawar")
-    assert res.json()["kabupaten"] == {"0101R001": "KAB. JEMBER"} and "LUMAJANG" not in res.text
+    assert res.json()["kabupaten"] == {"0101R001": "KAB. JEMBER", "0202R002": "KAB. LUMAJANG"}
 
 
 def test_reference_failure_does_not_break_data(env, monkeypatch):

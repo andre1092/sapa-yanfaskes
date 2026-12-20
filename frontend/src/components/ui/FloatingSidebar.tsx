@@ -18,6 +18,8 @@ export interface FloatingSidebarProps {
   pinned: boolean;
   onTogglePin: () => void;
   renderIcon: (key: string) => ReactNode;
+  /** Titik pemberitahuan per item menu; nilainya teks untuk pembaca layar (aria-label menimpa teks anak). */
+  penanda?: Record<string, string>;
 }
 
 function ActionIcon({ name }: { name: 'sun' | 'moon' | 'search' | 'pin' | 'logout' | 'close' }) {
@@ -70,9 +72,10 @@ export function FloatingSidebar(props: FloatingSidebarProps) {
   const renderItem = ([key, label]: string[]) => {
     if (!key) return null;
     const text = label || key;
+    const tanda = props.penanda?.[key];
     const href = props.routes[key] || `/${key.toLowerCase().replace(/\s+/g, '-')}`;
-    return <a key={key} className="sapa-sidebar-item" href={href} title={text} aria-label={text} aria-current={props.activeMenu === key ? 'page' : undefined} onClick={event => navigate(event, key)}>
-      <span className="sapa-sidebar-icon">{props.renderIcon(key)}</span>
+    return <a key={key} className="sapa-sidebar-item" href={href} title={tanda ? `${text}: ${tanda}` : text} aria-label={tanda ? `${text}, ${tanda}` : text} aria-current={props.activeMenu === key ? 'page' : undefined} onClick={event => navigate(event, key)}>
+      <span className="sapa-sidebar-icon">{props.renderIcon(key)}{tanda && <span className="sapa-sidebar-dot" aria-hidden="true" />}</span>
       <span className="sapa-sidebar-reveal sapa-sidebar-item-label">{text}</span>
     </a>;
   };

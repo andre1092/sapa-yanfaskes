@@ -103,6 +103,22 @@ def test_isian_pic_tidak_sah_400_tanpa_menyimpan(api, pr, ubah, pesan):
     assert pr.panggil == []
 
 
+@pytest.mark.parametrize("kosong", [None, "", "  "])
+def test_nama_pic_tersimpan_tanpa_nomor_hp_selama_fitur_pin_mati(api, pr, monkeypatch, kosong):
+    """Nomor HP hanya wajib bila bisa diisi; mengosongkan nomor yang sudah ada tetap butuh PIN di simpan_pic."""
+    monkeypatch.setattr(api.profil_fkrtl, "fitur_pin_siap", lambda: False)
+    assert petugas(api, "PUT", "/api/v1/profil-rs", {**ISIAN, "pic_hp": kosong}).status_code == 200
+    assert pr.panggil[0][1][:4] == (KODE_PETUGAS, "Ani", None, None)
+    assert petugas(api, "PUT", "/api/v1/profil-rs", {**ISIAN, "pic_hp": "0812"}).status_code == 400
+
+
+@pytest.mark.parametrize("kosong", [None, "", "  "])
+def test_nomor_hp_tetap_wajib_saat_fitur_pin_aktif(api, pr, monkeypatch, kosong):
+    monkeypatch.setattr(api.profil_fkrtl, "fitur_pin_siap", lambda: True)
+    assert petugas(api, "PUT", "/api/v1/profil-rs", {**ISIAN, "pic_hp": kosong}).status_code == 400
+    assert pr.panggil == []
+
+
 @pytest.mark.parametrize("galat,status,teks", [
     ("VersiLama", 409, "Profil baru saja diubah oleh Petugas B"), ("PinDiperlukan", 403, "PIN profil diperlukan"),
     ("PinSalah", 403, "PIN salah. Sisa 2 percobaan sebelum PIN terkunci 15 menit."), ("PinBelumAda", 404, "PIN belum dibuat"),
@@ -256,8 +272,8 @@ def test_detail_profil_dan_pic_hanya_super_admin(api, pr, roles):
 def test_super_admin_ganti_email_tanpa_pin_dengan_notifikasi_faskes(api, pr):
     res = call(api, "POST", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email", SUPER, body={"email": "baru@rs.test"})
     assert res.status_code == 202
-    assert pr.panggil == [("minta_ganti_email", (KODE_PETUGAS, "baru@rs.test", "Super Admin"), {"wajib_pin": False}),
-                          ("catat_notifikasi", (KODE_PETUGAS, "email_faskes_diminta", "Super Admin"), {})]
+    assert pr.panggil == [("minta_ganti_email", (KODE_PETUGAS, "baru@rs.test", "Super Admin CEO"), {"wajib_pin": False}),
+                          ("catat_notifikasi", (KODE_PETUGAS, "email_faskes_diminta", "Super Admin CEO"), {})]
     assert call(api, "DELETE", f"/api/v1/pengguna-fkrtl/rs/{KODE_PETUGAS}/email/permintaan", SUPER).status_code == 204
 
 

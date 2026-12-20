@@ -5,12 +5,39 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./session.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { akunSama, masukUlangDiPopup, tujuanMasukUlang, safeReturnTo, mapAuth0User, registerAuthSession, getSessionToken, logoutSession, aturModeSesi, modeSesi, registerCookieSession, pastikanSesi, mapSesiBff } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 globalThis.window = { location: { origin: 'https://sapa.example' } };
 
 test('return path permits local routes and rejects external or ambiguous redirects', () => {
   assert.equal(safeReturnTo('/dashboard?view=rs#table'), '/dashboard?view=rs#table');
   for (const path of ['https://evil.example', '//evil.example', '/\\evil.example', '/\nevil.example', undefined]) assert.equal(safeReturnTo(path), '/');
+});
+test('login ulang hanya sah untuk akun yang sama; identitas yang tidak diketahui dianggap berbeda', () => {
+  assert.equal(akunSama('auth0|1', 'auth0|1'), true);
+  assert.equal(akunSama('auth0|1', 'auth0|2'), false);
+  assert.equal(akunSama('auth0|1', undefined), false);
+  assert.equal(akunSama(undefined, undefined), false);
+});
+test('login ulang lewat popup: akun berbeda bukan berhasil, dan data akun semula dibuang', async () => {
+  const jalankan = async (subLama, subBaru) => {
+    const urutan = [];
+    const hasil = await masukUlangDiPopup({
+      subLama, buka: async () => { urutan.push('popup'); }, subBaru: async () => { urutan.push('sub'); return subBaru; }, kosongkan: () => urutan.push('kosongkan'),
+    });
+    return { hasil, urutan };
+  };
+  assert.deepEqual(await jalankan('auth0|1', 'auth0|1'), { hasil: 'berhasil', urutan: ['popup', 'sub'] });
+  assert.deepEqual(await jalankan('auth0|1', 'auth0|2'), { hasil: 'akun_lain', urutan: ['popup', 'sub', 'kosongkan'] });
+  assert.deepEqual(await jalankan('auth0|1', undefined), { hasil: 'akun_lain', urutan: ['popup', 'sub', 'kosongkan'] });
+  await assert.rejects(masukUlangDiPopup({ subLama: 'auth0|1', buka: async () => { throw new Error('dibatalkan'); }, subBaru: async () => 'auth0|1', kosongkan: () => assert.fail('tidak boleh dikosongkan') }));
+});
+test('login ulang lewat pengalihan: akun berbeda tidak ditawari melihat PIN', () => {
+  const tujuan = '/pengguna-fkrtl?tampilan=faskes&faskes=9999S999&lihat-pin=1';
+  assert.equal(tujuanMasukUlang(tujuan, 'auth0|1', 'auth0|1'), tujuan);
+  for (const [lama, baru] of [['auth0|1', 'auth0|2'], ['auth0|1', undefined], ['', 'auth0|1']]) {
+    assert.equal(tujuanMasukUlang(tujuan, lama, baru), '/pengguna-fkrtl?tampilan=faskes&faskes=9999S999&lihat-pin=akun-lain');
+  }
+  assert.equal(tujuanMasukUlang('/home', undefined, 'auth0|1'), '/home'); // login biasa, bukan login ulang
 });
 test('roles require a configured HTTPS namespace and known role; identity requires sub', () => {
   assert.equal(mapAuth0User({ name: 'Local administrator' }), null);

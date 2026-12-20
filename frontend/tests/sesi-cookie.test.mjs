@@ -253,6 +253,8 @@ test('mode login gagal dibaca di kembalian layanan masuk lama: ?code&state tidak
   // Sesudah mode terbaca dan SDK selesai memproses kembalian, alamat baru dibawa ke /login.
   const lama = { ready: true, authenticated: false, mode: 'auth0' };
   assert.equal(perluAlamatMasuk(lama, false), true);
+  // Baru kembali dari Auth0: sesi sudah sah, store menyusul satu render. Alamat tujuan tidak boleh tertimpa /login.
+  assert.equal(perluAlamatMasuk({ ready: true, authenticated: true, mode: 'auth0' }, false), false);
   assert.equal(alamatHalamanMasuk('/?code=x&state=y'), '/login');
   assert.equal(perluAlamatMasuk({ ready: false, authenticated: false, mode: 'memeriksa' }, false), false);
   assert.equal(perluAlamatMasuk({ ready: false, authenticated: false, mode: 'bff' }, false), false);

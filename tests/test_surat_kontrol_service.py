@@ -314,27 +314,6 @@ def test_storage_over_raw_limit_is_rejected(monkeypatch):
         sk.baca_simpanan(gzip.compress(b" " * 200))
 
 
-# --- cakupan Petugas RS ----------------------------------------------------
-
-def test_hospital_officer_sees_only_own_row_and_totals_but_branch_trend():
-    data = sk.periksa_bulan("2026-11", sepuluh()).data
-    milik = sk.untuk_petugas(data, "0202R002")
-    assert [f["kode"] for f in milik["RJ"]["faskes"]] == ["0202R002"]
-    assert milik["RJ"]["total"] == {"lt": 87, "eq": 3, "gt": 0}
-    assert milik["RI"]["total"] == {"lt": 0, "eq": 627, "gt": 112}
-    # Tren dan Poli = total cabang berlabel (keputusan CEO 2b); tanpa nama RS.
-    assert milik["RJ"]["poli"] == data["RJ"]["poli"] and milik["RJ"]["tren"] == data["RJ"]["tren"]
-    assert "MAWAR" not in json.dumps(milik)
-    assert milik["sampai"] == data["sampai"]
-
-
-def test_hospital_absent_this_month_gets_empty_rows():
-    data = sk.periksa_bulan("2026-11", sepuluh()).data
-    milik = sk.untuk_petugas(data, "0303S003")
-    assert milik["RJ"]["faskes"] == [] and milik["RJ"]["total"] == {"lt": 0, "eq": 0, "gt": 0}
-    assert milik["RI"]["total"]["eq"] == 15
-
-
 # --- pengaman bulan salah ---------------------------------------------------
 
 def test_current_month_cannot_have_days_after_today():
@@ -405,9 +384,3 @@ def test_day_message_does_not_echo_cell_value():
     with pytest.raises(sk.BerkasDitolak) as err:
         sk.periksa_bulan("2026-11", berkas)
     assert "31" not in err.value.pesan
-
-
-def test_officer_payload_uses_allowlist():
-    data = sk.periksa_bulan("2026-11", sepuluh()).data
-    data["rahasia"] = "jangan"
-    assert set(sk.untuk_petugas(data, "0101R001")) == {"RJ", "RI", "sampai"}

@@ -741,8 +741,8 @@ _PESAN_PIN = {
     "PinTerkunci": (423, "PIN terkunci karena terlalu banyak percobaan salah."),
     "PinBelumAda": (404, "PIN belum dibuat."),
     "KuotaHabis": (429, "Batas melihat PIN tercapai. Coba lagi nanti."),
-    "PinTidakSiap": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
-    "PinRusak": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
+    "PinTidakSiap": (503, "Fitur PIN belum siap. Hubungi Super Admin."),
+    "PinRusak": (503, "Fitur PIN belum siap. Hubungi Super Admin."),
 }
 
 
@@ -782,6 +782,18 @@ def _cek_masuk_ulang(claims: dict) -> None:
     waktu, sekarang = claims.get(AUTH_TIME_CLAIM), time.time()
     if isinstance(waktu, bool) or not isinstance(waktu, (int, float)) or not (sekarang - UMUR_MASUK_ULANG <= waktu <= sekarang + 60):
         raise HTTPException(status_code=403, detail=PESAN_MASUK_ULANG, headers=_NO_STORE_PIN)
+
+
+def _oleh_super_admin(claims: dict) -> str:
+    """Pelaku untuk pemberitahuan faskes: "Super Admin {nama}", atau "Super Admin" bila nama akunnya tidak terbaca."""
+    nama = _ssbi_nama_admin(claims)
+    return nama if nama == "Super Admin" else f"Super Admin {nama}"
+
+
+def _oleh_untuk_akun(claims: dict, akun: dict) -> str:
+    """Pemberitahuan sandi menyebut juga akun petugasnya; tabel notifikasi hanya punya satu kolom pelaku."""
+    nama = str(akun.get("name") or "").strip()
+    return _oleh_super_admin(claims) + (f" untuk akun {nama}" if nama and "@" not in nama else "")
 
 
 def _entri_audit(request: Request, claims: dict, status: int) -> dict:
@@ -842,8 +854,9 @@ async def lihat_pin_rs(kode: str, request: Request, user=Depends(require_super_a
     """PIN hanya keluar bila baris audit, notifikasi RS, dan kuota sudah tertulis dalam satu transaksi."""
     _kode_path(kode)
     _cek_masuk_ulang(user)
+    oleh = await run_in_threadpool(_oleh_super_admin, user)
     try:
-        pin = await profil_fkrtl.lihat_pin(kode, _entri_audit(request, user, 200), "Super Admin")
+        pin = await profil_fkrtl.lihat_pin(kode, _entri_audit(request, user, 200), oleh)
     except Exception as exc:
         _galat_pin(exc)
     request.state.audit_sudah_ditulis = True
@@ -864,8 +877,9 @@ async def rotasi_pin_rs(request: Request, user=Depends(require_super_admin_auth0
 @app.post("/api/v1/pengguna-fkrtl/rs/{kode}/pin/atur-ulang")
 async def atur_ulang_pin_rs(kode: str, request: Request, user=Depends(require_super_admin_auth0)):
     _kode_path(kode)
+    oleh = await run_in_threadpool(_oleh_super_admin, user)
     try:
-        await profil_fkrtl.atur_ulang_pin(kode, _entri_audit(request, user, 204), "Super Admin")
+        await profil_fkrtl.atur_ulang_pin(kode, _entri_audit(request, user, 204), oleh)
     except Exception as exc:
         _galat_pin(exc)
     request.state.audit_sudah_ditulis = True
@@ -983,7 +997,7 @@ async def _kirim_tautan_email(kode: str, email: str, token: str) -> None:
     nama = html.escape((await run_in_threadpool(_identitas_faskes, kode))["nama_ppk"] or kode)
     tautan = html.escape(f"{APP_ORIGINS[0]}/konfirmasi-email#token={token}", quote=True)  # token di fragmen: tidak masuk log server
     isi = (f"<p>Email ini diminta sebagai email faskes {nama} di SAPA YANFASKES.</p>"
-           f'<p><a href="{tautan}">Konfirmasi email faskes</a> (berlaku 30 menit, sekali pakai).</p>'
+           f'<p><a href="{tautan}">Buka halaman konfirmasi</a>, lalu tekan tombol "Konfirmasi email" (berlaku 30 menit, sekali pakai).</p>'
            "<p>Bila Anda tidak memintanya, abaikan email ini.</p>")
     terkirim = await run_in_threadpool(_kirim_email, email, "[SAPA YANFASKES] Konfirmasi email faskes", isi)
     if not terkirim:
@@ -1046,7 +1060,9 @@ async def simpan_profil_rs(request: Request, kode: str = Depends(require_petugas
     if not 3 <= len(nama) <= 80:
         raise HTTPException(status_code=400, detail="Nama PIC wajib diisi, 3–80 karakter.", headers=_NO_STORE_PIN)
     hp = profil_fkrtl.normalisasi_hp(isian.get("pic_hp"))
-    if hp is None:
+    # Selama fitur PIN mati nomor HP tidak bisa diisi, jadi boleh tetap kosong; menghapus nomor tersimpan tetap butuh PIN.
+    kosong = isian.get("pic_hp") is None or str(isian["pic_hp"]).strip() == ""
+    if hp is None and not (kosong and not profil_fkrtl.fitur_pin_siap()):
         raise HTTPException(status_code=400, detail="Nomor HP belum lengkap. Pakai 10–13 digit, diawali 08 atau +62.",
                             headers=_NO_STORE_PIN)
     email = _email_isian(isian.get("pic_email"), wajib=False)
@@ -1167,7 +1183,7 @@ async def konfirmasi_email_rs(request: Request):
     request.state.audit_detail = hasil["kode_ppk"]  # tanpa alamat dan token
     if hasil["email_lama"]:
         nama = html.escape((await run_in_threadpool(_identitas_faskes, hasil["kode_ppk"]))["nama_ppk"] or hasil["kode_ppk"])
-        waktu = datetime.now(WIB).strftime("%d-%m-%Y %H:%M")
+        waktu = datetime.now(WIB).strftime("%d/%m/%Y %H:%M")
         isi = (f"<p>Email faskes {nama} di SAPA diganti ke {html.escape(_samarkan_email(hasil['email_baru']))} pada "
                f"{waktu} WIB.</p><p>Bila ini bukan Anda, hubungi Super Admin SAPA.</p>")
         await run_in_threadpool(_kirim_email, hasil["email_lama"], "[SAPA YANFASKES] Email faskes diganti", isi)
@@ -1212,13 +1228,14 @@ async def admin_ganti_email_fkrtl(kode: str, request: Request, user=Depends(requ
     request.state.audit_paksa = True
     email = _email_isian((await _isian_json(request)).get("email"), wajib=True)
     _wajib_smtp()
+    oleh = await run_in_threadpool(_oleh_super_admin, user)
     try:
-        token = await profil_fkrtl.minta_ganti_email(kode, email, "Super Admin", wajib_pin=False)
+        token = await profil_fkrtl.minta_ganti_email(kode, email, oleh, wajib_pin=False)
     except Exception as exc:
         _galat_profil(exc)
     await _kirim_tautan_email(kode, email, token)
     try:  # faskes diberi tahu hanya bila tautan benar-benar terkirim
-        await profil_fkrtl.catat_notifikasi(kode, "email_faskes_diminta", "Super Admin")
+        await profil_fkrtl.catat_notifikasi(kode, "email_faskes_diminta", oleh)
     except Exception as exc:
         request.state.audit_detail = "notifikasi_gagal"
         logger.error("Pemberitahuan ganti email faskes gagal: %s", type(exc).__name__)
@@ -1272,7 +1289,7 @@ async def reset_sandi_pengguna_fkrtl(user_id: str, request: Request, user=Depend
     try:  # sandi sudah diatur ulang; pemberitahuan tidak boleh menggagalkan respons yang memuat sandi awal
         kode = str((akun.get("app_metadata") or {}).get("kode_ppk") or "").strip().upper()
         if _RE_SKD_KODE.fullmatch(kode):
-            await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", "Super Admin")
+            await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", await run_in_threadpool(_oleh_untuk_akun, user, akun))
     except Exception as exc:
         request.state.audit_detail = "notifikasi_gagal"  # terlihat di Riwayat Aktivitas
         logger.error("Pemberitahuan atur ulang sandi gagal: %s", type(exc).__name__)
@@ -1288,6 +1305,45 @@ def undangan_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_auth0
     except Exception as exc:
         _gagal_auth0(exc)
     return {"status": "terkirim"}
+
+
+PESAN_TANPA_EMAIL_FASKES = "Faskes ini belum punya email faskes terverifikasi. Tambahkan email faskes dulu."
+
+
+@app.post("/api/v1/pengguna-fkrtl/{user_id}/tautan-sandi-faskes")
+async def tautan_sandi_faskes(user_id: str, request: Request, user=Depends(require_super_admin_auth0)):
+    """Pemulihan oleh Super Admin (keputusan CEO): tautan setel sandi akun dikirim hanya ke email faskes terverifikasi."""
+    request.state.audit_paksa = True
+    client = _klien_pengguna()
+    akun = await run_in_threadpool(_petugas_atau_404, client, user_id)
+    kode = ((akun.get("app_metadata") or {}).get("kode_ppk") or "").strip().upper()
+    if not _RE_SKD_KODE.fullmatch(kode):
+        raise HTTPException(status_code=409, detail=PESAN_TANPA_EMAIL_FASKES)
+    try:
+        email = (await profil_fkrtl.ambil_profil(kode)).get("email_faskes")
+    except Exception as exc:
+        _galat_profil(exc)
+    if not email:
+        raise HTTPException(status_code=409, detail=PESAN_TANPA_EMAIL_FASKES)
+    if not _smtp_siap():
+        raise HTTPException(status_code=503, detail="Tautan setel sandi belum bisa dikirim karena layanan email belum diatur.")
+    try:
+        tiket = await run_in_threadpool(pengguna_service.buat_tiket_sandi, client, akun["user_id"])
+    except Exception as exc:
+        _gagal_auth0(exc)
+    nama = html.escape(akun.get("name") or "petugas")
+    isi = (f"<p>Super Admin SAPA YANFASKES mengirim tautan untuk menyetel ulang kata sandi akun {nama}.</p>"
+           f'<p><a href="{html.escape(tiket, quote=True)}">Setel kata sandi</a> (berlaku 24 jam).</p>'
+           "<p>Teruskan tautan ini hanya kepada pemilik akun. Bila tidak diminta, abaikan email ini.</p>")
+    if not await run_in_threadpool(_kirim_email, email, "[SAPA YANFASKES] Tautan setel kata sandi", isi):
+        raise HTTPException(status_code=503, detail="Tautan setel sandi belum bisa dikirim. Coba lagi nanti.")
+    request.state.audit_detail = kode
+    try:  # email sudah terkirim; pemberitahuan yang gagal tidak membatalkannya
+        await profil_fkrtl.catat_notifikasi(kode, "sandi_tautan_dikirim", await run_in_threadpool(_oleh_untuk_akun, user, akun))
+    except Exception as exc:
+        request.state.audit_detail = "notifikasi_gagal"
+        logger.error("Pemberitahuan tautan setel sandi gagal: %s", type(exc).__name__)
+    return JSONResponse(headers=_NO_STORE, content={"terkirim_ke": email})
 
 
 @app.patch("/api/v1/pengguna-fkrtl/{user_id}")
@@ -4459,8 +4515,8 @@ def ssbi_detail(request: Request, bulan: str = "", cakupan=Depends(require_ssbi_
 
 # ==============================================================================
 # --- MONITORING PENERBITAN SURAT KONTROL (Crosstab BI agregat, keputusan CEO 2026-11-19) ---
-# Unggah/integrasikan per bulan: Admin ke atas. Lihat: semua peran; Petugas RS hanya baris RS-nya
-# (kode PPK dari akun, gagal tertutup bila kosong). Satu berkas tetap Drive per env, ganti per bulan.
+# Unggah/integrasikan per bulan: Admin ke atas. Lihat: semua peran, semua faskes (perintah CEO); Petugas RS
+# wajib punya kode PPK di akun (gagal tertutup bila kosong). Satu berkas tetap Drive per env, ganti per bulan.
 # ==============================================================================
 _SK_KUNCI = 0x55B1_0002
 _SK_BELUM_SIAP = "Penyimpanan data Surat Kontrol belum disiapkan. Hubungi tim teknis SAPA."
@@ -4529,7 +4585,7 @@ def _sk_ringkas_bulan(bulan: str, isi: dict) -> dict:
 
 
 def require_sk_lihat(request: Request) -> dict:
-    """Semua peran boleh melihat; Petugas RS dikunci ke kode PPK akunnya (bukan dari parameter)."""
+    """Semua peran boleh melihat semua faskes; kode PPK akun Petugas RS (bukan dari parameter) hanya untuk penanda rs."""
     claims = require_viewer(request)
     if not petugas_rs_saja(claims):
         return {"claims": claims, "kode": None}
@@ -4688,10 +4744,10 @@ def surat_kontrol_data(bulan: str = "", cakupan=Depends(require_sk_lihat)):
     data, diunggah = None, ""
     if bulan:
         mentah = {k: v for k, v in isi["bulan"][bulan].items() if k != "meta"}
-        data = surat_kontrol_service.untuk_petugas(mentah, kode) if kode else mentah
+        data = mentah
         diunggah = (isi["bulan"][bulan].get("meta") or {}).get("diunggah_pada", "")
     return JSONResponse(headers=_NO_STORE, content={"bulan_tersedia": tersedia, "bulan": bulan or None, "data": data,
-                                                    "rs": rs, "terkunci": bool(kode), "diunggah_pada": diunggah,
+                                                    "rs": rs, "terkunci": False, "diunggah_pada": diunggah,
                                                     "kabupaten": _sk_kabupaten(data)})
 
 
@@ -4892,8 +4948,8 @@ def surat_kontrol_detail_unduh(request: Request, bulan: str = "", jenis: str = "
 
 # ==============================================================================
 # --- MONITORING KESSAN FKRTL (keputusan CEO 2026-11-20) ---
-# Data agregat per faskes dari Google Sheets (ID dan gid hanya di env). Lihat: semua peran;
-# Petugas RS hanya baris RS-nya, disaring di server (cakupan sama dengan Surat Kontrol).
+# Data agregat per faskes dari Google Sheets (ID dan gid hanya di env). Lihat: semua peran, semua faskes;
+# Petugas RS mendapat rs miliknya untuk penanda (cakupan sama dengan Surat Kontrol).
 # ==============================================================================
 @app.get("/api/v1/kessan/data")
 def kessan_data(cakupan=Depends(require_sk_lihat)):
