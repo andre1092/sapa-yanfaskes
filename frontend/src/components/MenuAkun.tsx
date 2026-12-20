@@ -51,13 +51,12 @@ export function MenuAkun(props: Props) {
   const bukaDenganPanah = (event: KeyboardEvent<HTMLElement>) => { if (event.key === 'ArrowDown') { event.preventDefault(); setJangkar(event.currentTarget); } };
   const tutupLalu = (aksi: () => void) => () => { tutup(); aksi(); };
   return <>
-    <ButtonBase aria-haspopup="menu" aria-expanded={Boolean(jangkar)} aria-controls={jangkar ? idMenu : undefined} aria-label={`Menu akun ${props.nama}`}
+    <ButtonBase aria-haspopup="menu" aria-expanded={Boolean(jangkar)} aria-controls={jangkar ? idMenu : undefined} aria-label={`Menu akun ${props.nama}${props.jumlahPemberitahuan > 0 ? ', ada pemberitahuan keamanan' : ''}`}
       onClick={event => setJangkar(event.currentTarget)} onKeyDown={bukaDenganPanah}
       sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 44, bgcolor: 'background.default', borderRadius: 6, py: 0.5, pl: 0.5, pr: { xs: 0.5, sm: 2 }, textAlign: 'left', '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
       <Badge variant="dot" color="error" overlap="circular" invisible={props.jumlahPemberitahuan === 0}>
         <Avatar sx={{ bgcolor: 'secondary.light', color: 'secondary.main' }}>{props.nama.slice(0, 1).toUpperCase()}</Avatar>
       </Badge>
-      {props.jumlahPemberitahuan > 0 && <Box component="span" sx={tersembunyi}>ada pemberitahuan keamanan</Box>}
       <Box sx={{ display: { xs: 'none', md: 'block' } }} aria-hidden="true"><Typography variant="subtitle2">{props.nama}</Typography><Typography variant="caption" color="text.secondary">{props.peran}</Typography></Box>
     </ButtonBase>
     <Menu id={idMenu} anchorEl={jangkar} open={Boolean(jangkar)} onClose={tutup}

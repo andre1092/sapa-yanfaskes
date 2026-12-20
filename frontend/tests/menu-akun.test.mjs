@@ -37,6 +37,6 @@ test('chip nama adalah tombol pembuka menu, dengan titik penanda bila ada pember
   const tombol = props => renderToString(h(MenuAkun, { ...dasar, item: [], jumlahPemberitahuan: 0, ...props })).match(/<button\b[^>]*>/)?.[0] ?? '';
   const t = tombol();
   for (const atribut of ['aria-haspopup="menu"', 'aria-expanded="false"', 'aria-label="Menu akun test"']) assert.ok(t.includes(atribut), atribut);
-  assert.doesNotMatch(renderToString(h(MenuAkun, { ...dasar, item: [], jumlahPemberitahuan: 0 })), /ada pemberitahuan keamanan/);
-  assert.match(renderToString(h(MenuAkun, { ...dasar, item: [], jumlahPemberitahuan: 1 })), /ada pemberitahuan keamanan/);
+  // Penanda masuk ke aria-label; teks anak tombol tidak dibaca karena aria-label menimpanya.
+  assert.ok(tombol({ jumlahPemberitahuan: 1 }).includes('aria-label="Menu akun test, ada pemberitahuan keamanan"'));
 });

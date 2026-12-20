@@ -157,6 +157,3 @@
   }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-navigation[data-luber='true'][data-di-bawah='true'] { mask-image: none; }
 }
-
-/* Titik pemberitahuan di sudut ikon; teksnya ada di aria-label item, jadi titik ini hanya hiasan. */
-.sapa-sidebar-icon { position: relative; }

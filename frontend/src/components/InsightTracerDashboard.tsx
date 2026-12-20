@@ -148,8 +148,8 @@ export const InsightTracerDashboard: React.FC = () => {
   const profilRs = useQuery<ProfilFaskes, Error>({
     queryKey: ['profil-rs'],
     queryFn: async ({ signal }) => (await apiClient.get<ProfilFaskes>('/api/v1/profil-rs', { signal, timeout: 20000 })).data,
-    // Semua halaman: nama faskes tampil di menu chip nama.
-    enabled: petugasSiap, staleTime: 30 * 1000, retry: 1,
+    // Semua halaman: nama faskes tampil di menu chip nama. Tanpa muat ulang saat jendela kembali fokus: 403 tercatat di audit.
+    enabled: petugasSiap, staleTime: 30 * 1000, retry: 1, refetchOnWindowFocus: false,
   });
   useEffect(() => {
     // Alamat di bilah browser ikut menjadi /home saat yang tampil Beranda.
