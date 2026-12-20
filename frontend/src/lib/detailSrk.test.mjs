@@ -109,3 +109,14 @@ test('beberapa berkas bersih digabung menjadi satu CSV dengan satu baris judul',
   assert.equal(baris[1], a.csv.split('\r\n')[1]); assert.equal(baris[2], b.csv.split('\r\n')[1]);
   assert.ok(g.csv.endsWith('\r\n'));
 });
+
+test('petugas: detail hanya faskes sendiri dan parameter faskes tidak pernah dikirim', () => {
+  assert.deepEqual(s.cakupanDetail('', '9999R999'), { boleh: true, params: {} });
+  assert.deepEqual(s.cakupanDetail('9999R999', '9999R999'), { boleh: true, params: {} });
+  assert.deepEqual(s.cakupanDetail('8888R888', '9999R999'), { boleh: false, params: {} });
+});
+
+test('admin: faskes terpilih dikirim, semua faskes tanpa parameter', () => {
+  assert.deepEqual(s.cakupanDetail('8888R888', ''), { boleh: true, params: { faskes: '8888R888' } });
+  assert.deepEqual(s.cakupanDetail('', ''), { boleh: true, params: {} });
+});

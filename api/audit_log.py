@@ -49,7 +49,7 @@ CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON audit_log
     FOR EACH STATEMENT EXECUTE FUNCTION audit_log_append_only();
 """
 
-_ACTION_PATHS = re.compile(r"^/api/v1/(fkrtl-export|ssbi-jadwal/(periksa|integrasikan|detail)|surat-kontrol/(periksa|integrasikan)|surat-kontrol-detail/(periksa|integrasikan|detail)|auth/(send-verification-email|masuk|keluar|siapkan-akun)|audit-log|akun/(ganti-sandi|ubah-sandi)|pengguna-fkrtl(/[^/]+(/(atur-ulang-sandi|undangan|username))?)?|pengguna-fkrtl/rs/[^/]+/pin/(lihat|atur-ulang)|pengguna-fkrtl/pin/rotasi)$")
+_ACTION_PATHS = re.compile(r"^/api/v1/(fkrtl-export|ssbi-jadwal/(periksa|integrasikan|detail)|surat-kontrol/(periksa|integrasikan)|surat-kontrol-detail/(periksa|integrasikan|detail)|auth/(send-verification-email|masuk|keluar|siapkan-akun)|audit-log|akun/(ganti-sandi|ubah-sandi)|pengguna-fkrtl(/[^/]+(/(atur-ulang-sandi|undangan|username|tautan-sandi-faskes))?)?|pengguna-fkrtl/rs/[^/]+/pin/(lihat|atur-ulang)|pengguna-fkrtl/pin/rotasi)$")
 # Rute login satu halaman hanya ada bila SAPA_LOGIN_BFF=1; selain POST, dan 404/405 (rute tidak ada, metode salah,
 # atau penyiapan akun tidak tersedia), tidak dicatat.
 _AUTH_BFF_PATHS = re.compile(r"^/api/v1/(auth/(masuk|keluar|siapkan-akun)|akun/ubah-sandi)$")

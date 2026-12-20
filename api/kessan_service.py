@@ -331,14 +331,13 @@ def susun(kessan_rows: List[Dict[str, str]], db_rows: List[Dict[str, str]],
     }
 
 
-def saring_petugas(data: Dict[str, Any], kode: str, nama_db: Dict[str, str]) -> Dict[str, Any]:
-    """Salinan respons yang hanya memuat baris RS milik petugas (penyaringan di server)."""
+def rs_petugas(data: Dict[str, Any], kode: str, nama_db: Dict[str, str]) -> Dict[str, str]:
+    """{kode, nama} RS milik akun petugas, agar layar bisa menyorot barisnya sendiri."""
     kode = kode_ppk(kode)
-    baris = [dict(b) for b in data["baris"] if kode_ppk(b["kode_ppk"]) == kode]
     nama = ({kode_ppk(k): v for k, v in nama_db.items()}.get(kode)
-            or next((b["nama_faskes"] for b in reversed(baris)), None) or kode)
-    return {**data, "kabupaten": _urut_kabupaten(b["kabupaten"] for b in baris),
-            "rs": {"kode": kode, "nama": nama}, "terkunci": True, "baris": baris}
+            or next((b["nama_faskes"] for b in reversed(data["baris"]) if kode_ppk(b["kode_ppk"]) == kode), None)
+            or kode)
+    return {"kode": kode, "nama": nama}
 
 
 # --- pengambilan data ---------------------------------------------------------
@@ -452,7 +451,7 @@ def _segarkan(kunci: tuple, simpanan: Optional[tuple]) -> tuple:
 
 
 def data_kessan(kode_rs: Optional[str]) -> Dict[str, Any]:
-    """Respons GET /api/v1/kessan/data. kode_rs terisi untuk Petugas RS (hanya baris RS itu)."""
+    """Respons GET /api/v1/kessan/data. kode_rs terisi untuk Petugas RS: semua baris, plus rs miliknya."""
     kunci = _konfigurasi()
     with _CACHE_LOCK:
         simpanan = _CACHE.get(kunci)
@@ -461,4 +460,4 @@ def data_kessan(kode_rs: Optional[str]) -> Dict[str, Any]:
     _, data, nama_db, _ = simpanan
     if data is None:
         raise KessanGagalDimuat(PESAN_GAGAL)
-    return saring_petugas(data, kode_rs, nama_db) if kode_rs else data
+    return {**data, "rs": rs_petugas(data, kode_rs, nama_db)} if kode_rs else data

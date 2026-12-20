@@ -35,6 +35,8 @@ class FakeAuth0:
             user = {"user_id": "auth0|baru", "name": json["name"], "email": json["email"], "blocked": False, "app_metadata": json["app_metadata"]}
             self.users[user["user_id"]] = user
             return user
+        if method == "POST" and path == "/api/v2/tickets/password-change":
+            return {"ticket": "https://sapa.test.auth0.com/lo/reset?ticket=RAHASIA#"}
         match = re.fullmatch(r"/api/v2/users/([^/]+)", path)
         if match:
             from urllib.parse import unquote
@@ -345,3 +347,81 @@ def test_ekspor_petugas_wajib_ganti_sandi_ditolak(api):
 def test_ekspor_petugas_tanpa_kode_ppk_sah_ditolak(api, kode):
     api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = kode
     assert call(api, "GET", "/api/v1/fkrtl-export?type=poli", PETUGAS, sub="auth0|petugas").status_code == 403
+
+
+TAUTAN_SANDI = "/api/v1/pengguna-fkrtl/auth0%7Cpetugas/tautan-sandi-faskes"
+
+
+@pytest.fixture
+def faskes_berprofil(api, monkeypatch):
+    """Profil faskes palsu dan SMTP palsu; email yang terkirim dicatat di api.terkirim."""
+    profil = {"email_faskes": "faskes@rs.test"}
+    api.terkirim = []
+
+    async def ambil_profil(kode):
+        assert kode == "0114R001"
+        return dict(profil)
+
+    api.notifikasi = []
+
+    async def catat_notifikasi(*isi):
+        api.notifikasi.append(isi)
+
+    monkeypatch.setattr(api.profil_fkrtl, "ambil_profil", ambil_profil)
+    monkeypatch.setattr(api.profil_fkrtl, "catat_notifikasi", catat_notifikasi)
+    for nama, nilai in (("SMTP_HOST", "smtp.test"), ("SMTP_USER", "sapa@test"), ("SMTP_PASSWORD", "x")):
+        monkeypatch.setenv(nama, nilai)
+    monkeypatch.setattr(api, "_kirim_email", lambda ke, subjek, isi: api.terkirim.append((ke, isi)) or True)
+    return profil
+
+
+def test_tautan_sandi_dikirim_hanya_ke_email_faskes(api, faskes_berprofil):
+    res = call(api, "POST", TAUTAN_SANDI, ["super_admin"])
+    assert res.status_code == 200, res.text
+    assert res.json() == {"terkirim_ke": "faskes@rs.test"}
+    assert "RAHASIA" not in res.text
+    tiket = [c for c in api.fake.calls if c[1] == "/api/v2/tickets/password-change"]
+    assert tiket and tiket[0][2]["user_id"] == "auth0|petugas"
+    assert [ke for ke, _ in api.terkirim] == ["faskes@rs.test"]
+    assert "RAHASIA" in api.terkirim[0][1]
+    assert api.notifikasi == [("0114R001", "sandi_tautan_dikirim", "Super Admin")]
+
+
+def test_tautan_sandi_ditolak_tanpa_email_faskes(api, faskes_berprofil):
+    faskes_berprofil["email_faskes"] = None
+    res = call(api, "POST", TAUTAN_SANDI, ["super_admin"])
+    assert res.status_code == 409
+    assert "email faskes" in res.json()["detail"]
+    assert not [c for c in api.fake.calls if c[1] == "/api/v2/tickets/password-change"]
+
+
+def test_tautan_sandi_gagal_kirim_503(api, faskes_berprofil, monkeypatch):
+    monkeypatch.setattr(api, "_kirim_email", lambda *a: False)
+    res = call(api, "POST", TAUTAN_SANDI, ["super_admin"])
+    assert res.status_code == 503
+    assert "RAHASIA" not in res.text
+    assert api.notifikasi == []
+
+
+def test_tautan_sandi_tanpa_smtp_tidak_membuat_tiket(api, faskes_berprofil, monkeypatch):
+    monkeypatch.delenv("SMTP_PASSWORD")
+    res = call(api, "POST", TAUTAN_SANDI, ["super_admin"])
+    assert res.status_code == 503
+    assert "setel sandi" in res.json()["detail"] and "konfirmasi" not in res.json()["detail"]
+    assert not [c for c in api.fake.calls if c[1] == "/api/v2/tickets/password-change"]
+
+
+def test_tautan_sandi_tetap_berhasil_bila_notifikasi_gagal(api, faskes_berprofil, monkeypatch):
+    async def gagal(*isi):
+        raise RuntimeError("db")
+
+    monkeypatch.setattr(api.profil_fkrtl, "catat_notifikasi", gagal)
+    assert call(api, "POST", TAUTAN_SANDI, ["super_admin"]).status_code == 200
+    assert len(api.terkirim) == 1
+
+
+def test_tautan_sandi_hanya_super_admin_dan_akun_petugas(api, faskes_berprofil):
+    assert call(api, "POST", TAUTAN_SANDI, ["admin"]).status_code == 403
+    assert call(api, "POST", "/api/v1/pengguna-fkrtl/auth0%7Ctidakada/tautan-sandi-faskes", ["super_admin"]).status_code == 404
+    assert call(api, "POST", "/api/v1/pengguna-fkrtl/auth0%7Cceo/tautan-sandi-faskes", ["super_admin"]).status_code == 404
+    assert api.terkirim == []

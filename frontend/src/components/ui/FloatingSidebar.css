@@ -158,3 +158,8 @@
   }
   .sapa-floating-sidebar[data-mobile='false'] .sapa-sidebar-navigation[data-luber='true'][data-di-bawah='true'] { mask-image: none; }
 }
+
+/* Titik pemberitahuan di sudut ikon; teksnya ada di aria-label item, jadi titik ini hanya hiasan. */
+.sapa-sidebar-icon { position: relative; }
+.sapa-sidebar-dot { position: absolute; top: 8px; right: 8px; width: 9px; height: 9px; border-radius: 50%; background: var(--sidebar-danger); box-shadow: 0 0 0 2px var(--sidebar-surface); }
+@media (forced-colors: active) { .sapa-sidebar-dot { background: Highlight; forced-color-adjust: none; } }

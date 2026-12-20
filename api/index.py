@@ -741,8 +741,8 @@ _PESAN_PIN = {
     "PinTerkunci": (423, "PIN terkunci karena terlalu banyak percobaan salah."),
     "PinBelumAda": (404, "PIN belum dibuat."),
     "KuotaHabis": (429, "Batas melihat PIN tercapai. Coba lagi nanti."),
-    "PinTidakSiap": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
-    "PinRusak": (503, "Fitur PIN belum siap. Hubungi admin SAPA."),
+    "PinTidakSiap": (503, "Fitur PIN belum siap. Hubungi Super Admin."),
+    "PinRusak": (503, "Fitur PIN belum siap. Hubungi Super Admin."),
 }
 
 
@@ -1288,6 +1288,45 @@ def undangan_pengguna_fkrtl(user_id: str, user=Depends(require_super_admin_auth0
     except Exception as exc:
         _gagal_auth0(exc)
     return {"status": "terkirim"}
+
+
+PESAN_TANPA_EMAIL_FASKES = "Faskes ini belum punya email faskes terverifikasi. Tambahkan email faskes dulu."
+
+
+@app.post("/api/v1/pengguna-fkrtl/{user_id}/tautan-sandi-faskes")
+async def tautan_sandi_faskes(user_id: str, request: Request, user=Depends(require_super_admin_auth0)):
+    """Pemulihan oleh Super Admin (keputusan CEO): tautan setel sandi akun dikirim hanya ke email faskes terverifikasi."""
+    request.state.audit_paksa = True
+    client = _klien_pengguna()
+    akun = await run_in_threadpool(_petugas_atau_404, client, user_id)
+    kode = ((akun.get("app_metadata") or {}).get("kode_ppk") or "").strip().upper()
+    if not _RE_SKD_KODE.fullmatch(kode):
+        raise HTTPException(status_code=409, detail=PESAN_TANPA_EMAIL_FASKES)
+    try:
+        email = (await profil_fkrtl.ambil_profil(kode)).get("email_faskes")
+    except Exception as exc:
+        _galat_profil(exc)
+    if not email:
+        raise HTTPException(status_code=409, detail=PESAN_TANPA_EMAIL_FASKES)
+    if not _smtp_siap():
+        raise HTTPException(status_code=503, detail="Tautan setel sandi belum bisa dikirim karena layanan email belum diatur.")
+    try:
+        tiket = await run_in_threadpool(pengguna_service.buat_tiket_sandi, client, akun["user_id"])
+    except Exception as exc:
+        _gagal_auth0(exc)
+    nama = html.escape(akun.get("name") or "petugas")
+    isi = (f"<p>Super Admin SAPA YANFASKES mengirim tautan untuk menyetel ulang kata sandi akun {nama}.</p>"
+           f'<p><a href="{html.escape(tiket, quote=True)}">Setel kata sandi</a> (berlaku 24 jam).</p>'
+           "<p>Teruskan tautan ini hanya kepada pemilik akun. Bila tidak diminta, abaikan email ini.</p>")
+    if not await run_in_threadpool(_kirim_email, email, "[SAPA YANFASKES] Tautan setel kata sandi", isi):
+        raise HTTPException(status_code=503, detail="Tautan setel sandi belum bisa dikirim. Coba lagi nanti.")
+    request.state.audit_detail = kode
+    try:  # email sudah terkirim; pemberitahuan yang gagal tidak membatalkannya
+        await profil_fkrtl.catat_notifikasi(kode, "sandi_tautan_dikirim", "Super Admin")
+    except Exception as exc:
+        request.state.audit_detail = "notifikasi_gagal"
+        logger.error("Pemberitahuan tautan setel sandi gagal: %s", type(exc).__name__)
+    return JSONResponse(headers=_NO_STORE, content={"terkirim_ke": email})
 
 
 @app.patch("/api/v1/pengguna-fkrtl/{user_id}")
@@ -4459,8 +4498,8 @@ def ssbi_detail(request: Request, bulan: str = "", cakupan=Depends(require_ssbi_
 
 # ==============================================================================
 # --- MONITORING PENERBITAN SURAT KONTROL (Crosstab BI agregat, keputusan CEO 2026-11-19) ---
-# Unggah/integrasikan per bulan: Admin ke atas. Lihat: semua peran; Petugas RS hanya baris RS-nya
-# (kode PPK dari akun, gagal tertutup bila kosong). Satu berkas tetap Drive per env, ganti per bulan.
+# Unggah/integrasikan per bulan: Admin ke atas. Lihat: semua peran, semua faskes (perintah CEO); Petugas RS
+# wajib punya kode PPK di akun (gagal tertutup bila kosong). Satu berkas tetap Drive per env, ganti per bulan.
 # ==============================================================================
 _SK_KUNCI = 0x55B1_0002
 _SK_BELUM_SIAP = "Penyimpanan data Surat Kontrol belum disiapkan. Hubungi tim teknis SAPA."
@@ -4529,7 +4568,7 @@ def _sk_ringkas_bulan(bulan: str, isi: dict) -> dict:
 
 
 def require_sk_lihat(request: Request) -> dict:
-    """Semua peran boleh melihat; Petugas RS dikunci ke kode PPK akunnya (bukan dari parameter)."""
+    """Semua peran boleh melihat semua faskes; kode PPK akun Petugas RS (bukan dari parameter) hanya untuk penanda rs."""
     claims = require_viewer(request)
     if not petugas_rs_saja(claims):
         return {"claims": claims, "kode": None}
@@ -4688,10 +4727,10 @@ def surat_kontrol_data(bulan: str = "", cakupan=Depends(require_sk_lihat)):
     data, diunggah = None, ""
     if bulan:
         mentah = {k: v for k, v in isi["bulan"][bulan].items() if k != "meta"}
-        data = surat_kontrol_service.untuk_petugas(mentah, kode) if kode else mentah
+        data = mentah
         diunggah = (isi["bulan"][bulan].get("meta") or {}).get("diunggah_pada", "")
     return JSONResponse(headers=_NO_STORE, content={"bulan_tersedia": tersedia, "bulan": bulan or None, "data": data,
-                                                    "rs": rs, "terkunci": bool(kode), "diunggah_pada": diunggah,
+                                                    "rs": rs, "terkunci": False, "diunggah_pada": diunggah,
                                                     "kabupaten": _sk_kabupaten(data)})
 
 
@@ -4892,8 +4931,8 @@ def surat_kontrol_detail_unduh(request: Request, bulan: str = "", jenis: str = "
 
 # ==============================================================================
 # --- MONITORING KESSAN FKRTL (keputusan CEO 2026-11-20) ---
-# Data agregat per faskes dari Google Sheets (ID dan gid hanya di env). Lihat: semua peran;
-# Petugas RS hanya baris RS-nya, disaring di server (cakupan sama dengan Surat Kontrol).
+# Data agregat per faskes dari Google Sheets (ID dan gid hanya di env). Lihat: semua peran, semua faskes;
+# Petugas RS mendapat rs miliknya untuk penanda (cakupan sama dengan Surat Kontrol).
 # ==============================================================================
 @app.get("/api/v1/kessan/data")
 def kessan_data(cakupan=Depends(require_sk_lihat)):

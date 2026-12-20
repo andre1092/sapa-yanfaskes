@@ -206,35 +206,24 @@ def test_sheet_tanpa_baris_data():
     assert data["last_update_tanggal"] is None and data["bulan_sementara"] == []
 
 
-def test_saring_petugas_hanya_baris_rs_sendiri():
+def test_rs_petugas_nama_dari_db_fkrtl():
     data = olah()
-    hasil = ks.saring_petugas(data, "0202R002", ks.peta_nama(ks.baca_csv(DB_CSV)))
-    assert {b["kode_ppk"] for b in hasil["baris"]} == {"0202R002"}
-    assert hasil["rs"] == {"kode": "0202R002", "nama": "MELATI LUMAJANG, RSUD"} and hasil["terkunci"] is True
-    assert hasil["kabupaten"] == ["Lumajang"]
-    assert hasil["bulan_tersedia"] == data["bulan_tersedia"] and hasil["bulan_sementara"] == ["2026-11"]
+    assert ks.rs_petugas(data, "0202R002", ks.peta_nama(ks.baca_csv(DB_CSV))) == {"kode": "0202R002", "nama": "MELATI LUMAJANG, RSUD"}
     assert len(data["baris"]) == JUMLAH_BARIS_LENGKAP  # data asli tidak berubah
 
 
-def test_saring_petugas_rs_tanpa_baris():
-    # Kode di luar db_fkrtl dan sheet: tanpa baris; nama tetap dari db_fkrtl bila ada.
-    hasil = ks.saring_petugas(olah(), "0909R009", {"0909R009": "RS TERATAI"})
-    assert hasil["rs"] == {"kode": "0909R009", "nama": "RS TERATAI"}
-    hasil = ks.saring_petugas(ks.susun(ks.baca_csv(KESSAN_CSV), []), "0909R009", {"0909R009": "RS TERATAI"})
-    assert hasil["baris"] == [] and hasil["rs"] == {"kode": "0909R009", "nama": "RS TERATAI"}
-    hasil = ks.saring_petugas(olah(), "7777R777", {})
-    assert hasil["baris"] == []
-    assert hasil["rs"] == {"kode": "7777R777", "nama": "7777R777"}
+def test_rs_petugas_tanpa_db_fkrtl():
+    # Nama dari db_fkrtl bila ada, lalu dari baris sheet, terakhir kode itu sendiri.
+    assert ks.rs_petugas(olah(), "0909R009", {"0909R009": "RS TERATAI"}) == {"kode": "0909R009", "nama": "RS TERATAI"}
+    assert ks.rs_petugas(ks.susun(ks.baca_csv(KESSAN_CSV), []), "0202R002", {})["nama"] == "MELATI LUMAJANG, RSUD"
+    assert ks.rs_petugas(olah(), "7777R777", {}) == {"kode": "7777R777", "nama": "7777R777"}
 
 
-def test_saring_petugas_kode_akun_huruf_kecil_dan_berspasi():
+def test_rs_petugas_kode_akun_huruf_kecil_dan_berspasi():
     nama_db = ks.peta_nama(ks.baca_csv(DB_CSV))
-    hasil = ks.saring_petugas(olah(), " 0202r002 ", nama_db)
-    assert {b["kode_ppk"] for b in hasil["baris"]} == {"0202R002"} and len(hasil["baris"]) == 3  # Januari tambahan
-    assert hasil["rs"] == {"kode": "0202R002", "nama": "MELATI LUMAJANG, RSUD"}
-    # RS tanpa baris: nama tetap ketemu di db_fkrtl walau kode akun huruf kecil, juga bila peta berkunci huruf kecil.
-    assert ks.saring_petugas(olah(), "0909r009", nama_db)["rs"] == {"kode": "0909R009", "nama": "RS TERATAI"}
-    assert ks.saring_petugas(olah(), "0909R009", {"0909r009": "RS TERATAI"})["rs"]["nama"] == "RS TERATAI"
+    assert ks.rs_petugas(olah(), " 0202r002 ", nama_db) == {"kode": "0202R002", "nama": "MELATI LUMAJANG, RSUD"}
+    assert ks.rs_petugas(olah(), "0909r009", nama_db) == {"kode": "0909R009", "nama": "RS TERATAI"}
+    assert ks.rs_petugas(olah(), "0909R009", {"0909r009": "RS TERATAI"})["nama"] == "RS TERATAI"
 
 
 # --- daftar induk FKRTL dari db_fkrtl ----------------------------------------
@@ -355,13 +344,6 @@ def test_kabupaten_strip_di_db_fkrtl_tidak_menimpa_kabupaten_sheet():
     assert "-" not in data["kabupaten"]
 
 
-def test_saring_petugas_fkrtl_tanpa_baris_sheet_mendapat_baris_kosong():
-    hasil = ks.saring_petugas(olah(), "0909R009", ks.peta_nama(ks.baca_csv(DB_CSV)))
-    assert [b["bulan"] for b in hasil["baris"]] == ["2026-01", "2026-10", "2026-11"]
-    assert all(b["jumlah_kessan"] == 0 and b["skor"] == 100 for b in hasil["baris"])
-    assert hasil["rs"] == {"kode": "0909R009", "nama": "RS TERATAI"}
-
-
 # --- konfigurasi dan pengambilan ---------------------------------------------
 
 ID_TIRUAN = "ID-TIRUAN-" + "x" * 30
@@ -417,7 +399,7 @@ def test_data_kessan_membuang_kode_dari_env(sumber, monkeypatch):
     data = ks.data_kessan(None)
     assert "0909R009" not in {b["kode_ppk"] for b in data["baris"]}
     assert len(data["baris"]) == JUMLAH_BARIS_LENGKAP - 3
-    assert ks.data_kessan("0909R009")["baris"] == []
+    assert len(ks.data_kessan("0909R009")["baris"]) == JUMLAH_BARIS_LENGKAP - 3
 
 
 def test_cache_kedaluwarsa_dibaca_ulang(sumber, monkeypatch):
@@ -475,7 +457,7 @@ def test_data_simpanan_lama_tidak_membaca_ulang_dalam_jeda(sumber, monkeypatch):
     jam[0] += ks.CACHE_TTL + 1
     ks.data_kessan(None)
     jam[0] += ks.JEDA_GAGAL - 1
-    assert len(ks.data_kessan("0101R001")["baris"]) == 3
+    assert len(ks.data_kessan("0101R001")["baris"]) == JUMLAH_BARIS_LENGKAP
     assert panggil.count("111") == 2  # sekali sukses, sekali gagal; permintaan dalam jeda memakai simpanan
     jam[0] += 2
     ks.data_kessan(None)
@@ -642,14 +624,15 @@ def test_admin_dan_viewer_melihat_semua(api_env, roles):
     assert body["kabupaten"] == ["Jember", "Lumajang", "Bondowoso"]
 
 
-def test_petugas_rs_hanya_baris_sendiri_dan_parameter_diabaikan(api_env):
+def test_petugas_rs_melihat_semua_baris_dan_rs_sendiri(api_env):
     _, call, _ = api_env
     res = call(roles=["Petugas RS"], sub="auth0|petugas-mawar", path="/api/v1/kessan/data?kode_ppk=0202R002")
     body = res.json()
+    # Perintah CEO: halaman agregat dibuka untuk semua faskes; rs tetap milik akun (bukan dari parameter).
     assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
-    assert {b["kode_ppk"] for b in body["baris"]} == {"0101R001"} and len(body["baris"]) == 3
-    assert body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR JEMBER"} and body["terkunci"] is True
-    assert "MELATI" not in res.text
+    assert len(body["baris"]) == JUMLAH_BARIS_LENGKAP and body["terkunci"] is False
+    assert body["kabupaten"] == ["Jember", "Lumajang", "Bondowoso"]
+    assert body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR JEMBER"}
 
 
 def test_petugas_rs_kode_akun_huruf_kecil_berspasi(api_env, monkeypatch):
@@ -658,8 +641,8 @@ def test_petugas_rs_kode_akun_huruf_kecil_berspasi(api_env, monkeypatch):
         "wajib_ganti_sandi": False, "nonaktif": False, "diatur_ulang_pada": None, "kode_ppk": " 0101r001 "})
     res = call(roles=["Petugas RS"], sub="auth0|petugas-mawar")
     body = res.json()
-    assert res.status_code == 200 and {b["kode_ppk"] for b in body["baris"]} == {"0101R001"}
-    assert body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR JEMBER"} and "MELATI" not in res.text
+    assert res.status_code == 200 and len(body["baris"]) == JUMLAH_BARIS_LENGKAP
+    assert body["rs"] == {"kode": "0101R001", "nama": "RSD MAWAR JEMBER"}
 
 
 def test_last_update_tak_terbaca_di_respons(api_env):

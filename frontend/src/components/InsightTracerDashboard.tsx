@@ -1,6 +1,6 @@
 import React, { Suspense, useState, useEffect, useRef } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppBar, Avatar, Box, Button, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Paper, Stack, TextField, Toolbar, Typography, useMediaQuery, useTheme } from '@mui/material';
+import { AppBar, Avatar, Box, Button, Dialog, DialogActions, DialogTitle, Drawer, IconButton, List, ListItemButton, ListItemIcon, ListItemText, Paper, Stack, TextField, Toolbar, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { IconMenu2, IconSearch, IconSun, IconMoon, IconX } from '@tabler/icons-react';
 import { resilientLazy } from '../lib/resilientLazy';
 import { jalankanTransisi, titikDari } from '../lib/transisiTampilan';
@@ -17,6 +17,10 @@ import { useSession } from '../auth/useSession';
 import { namaTampilan, peranTampilan } from '../lib/namaTampilan';
 import { apiClient } from '../lib/apiClient';
 import { GantiSandiWajib } from './GantiSandiWajib';
+import { PemberitahuanKeamanan, type TautanInternal } from './PemberitahuanKeamanan';
+import { belumDibaca } from '../lib/pemberitahuan';
+import { adaPerubahan, tandaiPerubahan } from '../lib/perubahanBelumDisimpan';
+import type { Pemberitahuan, ProfilFaskes } from '../lib/profilFaskes';
 
 const ROUTE_MAP: Record<string, string> = {
   '/monitoring-laras': 'Monitoring LARAS',
@@ -34,6 +38,7 @@ const ROUTE_MAP: Record<string, string> = {
   '/validation-rules': 'Validation Rules',
   '/pengguna-fkrtl': 'Pengguna FKRTL',
   '/pengaturan-akun': 'Pengaturan akun',
+  '/profil-faskes': 'Profil faskes',
   '/home': 'Home',
   '/': 'Home',
 };
@@ -50,6 +55,7 @@ const MENU_TO_ROUTE: Record<string, string> = {
   'Validation Rules': '/validation-rules',
   'Pengguna FKRTL': '/pengguna-fkrtl',
   'Pengaturan akun': '/pengaturan-akun',
+  'Profil faskes': '/profil-faskes',
   'Home': '/home',
 };
 
@@ -68,8 +74,8 @@ const sections = [
   { label: 'Pemantauan', items: [['Home', 'Beranda'], ['Pemanfaatan Antrol FKRTL', 'Antrean online FKRTL'], ['Capaian Kepatuhan FKTP', 'Antrean online FKTP'], ['Monitoring LARAS', 'Monitoring LARAS'], ['Monitoring Surat Kontrol', 'Monitoring Surat Kontrol'], ['Monitoring Kessan FKRTL', 'Monitoring Kessan FKRTL']] },
   { label: 'Laporan', items: [['Capaian Kepatuhan FKRTL', 'Kepatuhan FKRTL']] },
   { label: 'Administrasi', items: [['Integration', 'Integrasi data'], ['Logs', 'Log aktivitas'], ['Pengguna FKRTL', 'Pengguna FKRTL'], ['Validation Rules', 'Pengaturan']] },
-  // Hanya tampil di mode bff (akun lokal); lihat lib/fiturMode.ts.
-  { label: 'Akun', items: [['Pengaturan akun', 'Pengaturan akun']] },
+  // Pengaturan akun hanya di mode bff, Profil faskes hanya untuk Petugas RS di mode lama; lihat lib/fiturMode.ts dan lib/izinPeran.ts.
+  { label: 'Akun', items: [['Profil faskes', 'Profil faskes'], ['Pengaturan akun', 'Pengaturan akun']] },
 ];
 const labelFor = (menu: string) => sections.flatMap(section => section.items).find(([key]) => key === menu)?.[1] || menu;
 
@@ -86,6 +92,7 @@ const navPaths: Record<string, string> = {
   Integration: 'M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 6a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2',
   'Validation Rules': 'M12 3 3 7v5c0 5 9 9 9 9s9-4 9-9V7Zm-4 9 3 3 5-6',
   'Pengaturan akun': 'M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5Zm7 4v2',
+  'Profil faskes': 'M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16m0-10h2a2 2 0 0 1 2 2v8M2 21h20M8 7h4m-4 4h4m-4 4h4',
 };
 // Halaman dimuat saat dibuka, bukan semuanya di muatan pertama (audit UI/UX 2026-11-12, temuan 13).
 const LaporanKepatuhanDashboard = resilientLazy(() => import('./LaporanKepatuhanDashboard').then(m => ({ default: m.LaporanKepatuhanDashboard })));
@@ -99,6 +106,7 @@ const DataIntegrationView = resilientLazy(() => import('./DataIntegrationView').
 const AdminSettings = resilientLazy(() => import('./AdminSettings').then(m => ({ default: m.AdminSettings })));
 const PenggunaFkrtlView = resilientLazy(() => import('./PenggunaFkrtlView').then(m => ({ default: m.PenggunaFkrtlView })));
 const PengaturanAkun = resilientLazy(() => import('./PengaturanAkun').then(m => ({ default: m.PengaturanAkun })));
+const ProfilFaskesView = resilientLazy(() => import('./profilFaskes/ProfilFaskesView').then(m => ({ default: m.ProfilFaskesView })));
 
 // Ikon berisi (bukan garis) dari MUI: RateReviewOutlined untuk Monitoring Kessan FKRTL (SPEK Kim).
 const navIsi: Record<string, string> = {
@@ -120,11 +128,25 @@ export const InsightTracerDashboard: React.FC = () => {
     queryFn: async ({ signal }) => (await apiClient.get('/api/v1/akun/status', { signal, timeout: 20000 })).data,
     enabled: petugasRs, staleTime: Infinity, retry: 1,
   });
+  // Pemberitahuan dan profil faskes baru dibaca setelah gerbang status akun lolos (server menolak sebelum itu).
+  const petugasSiap = petugasRs && statusAkun.isSuccess && !statusAkun.data.nonaktif && !statusAkun.data.wajib_ganti_sandi;
+  const pemberitahuan = useQuery<Pemberitahuan[], Error>({
+    queryKey: ['pemberitahuan'],
+    queryFn: async ({ signal }) => (await apiClient.get<Pemberitahuan[]>('/api/v1/profil-rs/notifikasi', { signal, timeout: 20000 })).data,
+    enabled: petugasSiap, staleTime: 60 * 1000, retry: 1,
+  });
+  const jumlahPemberitahuan = belumDibaca(pemberitahuan.data).length;
   const sectionsBoleh = saringBagianMenu(sections, user?.role, mode);
   const { effectiveTheme, setTheme } = useThemeStore();
   const nama = namaTampilan(user);
   const peran = peranTampilan(user?.role);
   const [activeMenu, setActiveMenu] = useState(getMenuFromCurrentPath);
+  // Kunci sama dengan halaman Profil faskes; galat sengaja diam (kartu pengingat saja yang tidak tampil).
+  const profilRs = useQuery<ProfilFaskes, Error>({
+    queryKey: ['profil-rs'],
+    queryFn: async ({ signal }) => (await apiClient.get<ProfilFaskes>('/api/v1/profil-rs', { signal, timeout: 20000 })).data,
+    enabled: petugasSiap && activeMenu === 'Home', staleTime: 30 * 1000, retry: 1,
+  });
   useEffect(() => {
     // Alamat di bilah browser ikut menjadi /home saat yang tampil Beranda.
     if (activeMenu === 'Home' && window.location.pathname !== MENU_TO_ROUTE.Home) window.history.replaceState(window.history.state, '', MENU_TO_ROUTE.Home);
@@ -132,6 +154,7 @@ export const InsightTracerDashboard: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [showLogoutModal, setShowLogoutModal] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [menuTertunda, setMenuTertunda] = useState<string | null>(null);
   const [menuQuery, setMenuQuery] = useState('');
   const menuResults = sectionsBoleh.flatMap(section => section.items.map(([key, label]) => ({ key, label, group: section.label }))).filter(item => `${item.label} ${item.group}`.toLocaleLowerCase('id').includes(menuQuery.trim().toLocaleLowerCase('id')));
   const theme = useTheme();
@@ -139,7 +162,17 @@ export const InsightTracerDashboard: React.FC = () => {
   const [sidebarPinned, setSidebarPinned] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const handlePopState = () => { setActiveMenu(getMenuFromCurrentPath()); setMobileMenuOpen(false); };
+    const handlePopState = () => {
+      const tujuan = getMenuFromCurrentPath();
+      setMobileMenuOpen(false);
+      if (adaPerubahan() && tujuan !== 'Profil faskes') {
+        // Tombol kembali sudah mengubah alamat: kembalikan dulu, pindah setelah dikonfirmasi.
+        window.history.pushState({ menu: 'Profil faskes' }, '', MENU_TO_ROUTE['Profil faskes']);
+        setMenuTertunda(tujuan);
+        return;
+      }
+      setActiveMenu(tujuan);
+    };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
@@ -172,6 +205,12 @@ export const InsightTracerDashboard: React.FC = () => {
   const gantiTema = (event?: React.MouseEvent<HTMLElement>) => jalankanTransisi(
     () => setTheme(effectiveTheme === 'dark' ? 'light' : 'dark'), { jenis: 'tema', asal: titikDari(event) });
   const handleMenuSelect = (menuName: string) => {
+    if (menuName !== activeMenu && adaPerubahan()) {
+      setSearchOpen(false);
+      setMobileMenuOpen(false);
+      setMenuTertunda(menuName);
+      return;
+    }
     const ubah = () => {
       setActiveMenu(menuName);
       setSearchOpen(false);
@@ -188,7 +227,8 @@ export const InsightTracerDashboard: React.FC = () => {
       }
     }
   };
-
+  // Tautan internal: klik biasa pindah menu di tempat, klik tengah atau dengan tombol pengubah membuka tab baru.
+  const tautanInternal = (key: string): TautanInternal => ({ href: MENU_TO_ROUTE[key], onClick: event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); handleMenuSelect(key); } } });
 
   const navigation = <FloatingSidebar
     sections={sectionsBoleh} routes={MENU_TO_ROUTE}
@@ -199,6 +239,7 @@ export const InsightTracerDashboard: React.FC = () => {
     onSearch={() => { setMobileMenuOpen(false); setSearchOpen(true); }}
     mobile={!desktop} onClose={() => setMobileMenuOpen(false)}
     pinned={sidebarPinned} onTogglePin={() => setSidebarPinned(value => !value)} renderIcon={name => <NavIcon name={name} />}
+    penanda={jumlahPemberitahuan > 0 ? { 'Profil faskes': 'ada pemberitahuan keamanan' } : undefined}
   />;
 
   if (petugasRs && statusAkun.isPending) return <KerangkaMemuat label="Memeriksa akun" />;
@@ -227,14 +268,19 @@ export const InsightTracerDashboard: React.FC = () => {
     <Box ref={mainRef} className="berry-workspace" sx={{ flex: 1, minWidth: 0, mt: { xs: 9, lg: 11 }, mr: { xs: 1, sm: 2.5 }, ml: { xs: 1, lg: sidebarPinned ? '312px' : '132px' }, transition: 'margin-left 220ms ease', mb: 0, bgcolor: 'background.default', borderRadius: 'var(--radius-panel, 12px) var(--radius-panel, 12px) 0 0', p: { xs: 2, sm: 2.5 } }}>
       <Box sx={{ mb: 2.5 }}><Typography variant="caption" component="p" color="text.secondary">Ruang kerja / {sections.find(section => section.items.some(([key]) => key === activeMenu))?.label || 'Modul'} / {labelFor(activeMenu)}</Typography></Box>
       <main id="workspace-content" tabIndex={-1} key={activeMenu} className="berry-canvas">
+        {petugasSiap && <PemberitahuanKeamanan daftar={pemberitahuan.data} tautanProfil={activeMenu === 'Profil faskes' ? undefined : tautanInternal('Profil faskes')} />}
         <Suspense fallback={<KerangkaMemuat label={`Memuat ${labelFor(activeMenu)}`} />}>
-        {!menuTersedia(activeMenu, mode) ? <Paper component="section" elevation={0} sx={{ p: 4, borderRadius: 3 }}><Typography variant="h2" component="h1" sx={{ mb: 2 }}>{labelFor(activeMenu)}</Typography><Typography color="text.secondary">{pesanMenuTidakTersedia(activeMenu, mode)}</Typography></Paper> : !menuBoleh(activeMenu, user?.role) ? <Paper component="section" elevation={0} sx={{ p: 4, borderRadius: 3 }}><Typography variant="h2" component="h1" sx={{ mb: 2 }}>{labelFor(activeMenu)}</Typography><Typography color="text.secondary">Akun Anda tidak memiliki izin untuk membuka menu ini.</Typography></Paper> : activeMenu === 'Monitoring LARAS' ? <MonitoringLarasDashboard /> : activeMenu === 'Monitoring Surat Kontrol' ? <MonitoringSuratKontrolDashboard /> : activeMenu === 'Monitoring Kessan FKRTL' ? <MonitoringKessanDashboard /> : activeMenu === 'Capaian Kepatuhan FKRTL' ? <LaporanKepatuhanDashboard /> : activeMenu === 'Pemanfaatan Antrol FKRTL' ? <PemanfaatanAntrolDashboard /> : activeMenu === 'Capaian Kepatuhan FKTP' ? <FktpAntrolDashboard /> : activeMenu === 'Logs' ? <AuditLogView /> : activeMenu === 'Integration' ? <DataIntegrationView /> : activeMenu === 'Validation Rules' ? <AdminSettings /> : activeMenu === 'Pengguna FKRTL' ? <PenggunaFkrtlView /> : activeMenu === 'Pengaturan akun' ? <PengaturanAkun /> : activeMenu === 'Home' ? <Box className="sapa-page berry-home">
+        {!menuTersedia(activeMenu, mode) ? <Paper component="section" elevation={0} sx={{ p: 4, borderRadius: 3 }}><Typography variant="h2" component="h1" sx={{ mb: 2 }}>{labelFor(activeMenu)}</Typography><Typography color="text.secondary">{pesanMenuTidakTersedia(activeMenu, mode)}</Typography></Paper> : !menuBoleh(activeMenu, user?.role) ? <Paper component="section" elevation={0} sx={{ p: 4, borderRadius: 3 }}><Typography variant="h2" component="h1" sx={{ mb: 2 }}>{labelFor(activeMenu)}</Typography><Typography color="text.secondary">Akun Anda tidak memiliki izin untuk membuka menu ini.</Typography></Paper> : activeMenu === 'Monitoring LARAS' ? <MonitoringLarasDashboard /> : activeMenu === 'Monitoring Surat Kontrol' ? <MonitoringSuratKontrolDashboard /> : activeMenu === 'Monitoring Kessan FKRTL' ? <MonitoringKessanDashboard /> : activeMenu === 'Capaian Kepatuhan FKRTL' ? <LaporanKepatuhanDashboard /> : activeMenu === 'Pemanfaatan Antrol FKRTL' ? <PemanfaatanAntrolDashboard /> : activeMenu === 'Capaian Kepatuhan FKTP' ? <FktpAntrolDashboard /> : activeMenu === 'Logs' ? <AuditLogView /> : activeMenu === 'Integration' ? <DataIntegrationView /> : activeMenu === 'Validation Rules' ? <AdminSettings /> : activeMenu === 'Pengguna FKRTL' ? <PenggunaFkrtlView /> : activeMenu === 'Pengaturan akun' ? <PengaturanAkun /> : activeMenu === 'Profil faskes' ? <ProfilFaskesView /> : activeMenu === 'Home' ? <Box className="sapa-page berry-home">
           <Paper elevation={0} sx={{ p: { xs: 3, md: 4 }, mb: 3, borderRadius: 3, bgcolor: 'secondary.dark', color: 'common.white' }}>
             <Typography variant="overline" sx={{ color: 'inherit', opacity: 0.85 }}>Ruang kendali layanan</Typography>
             <Typography variant="h1" component="h1" sx={{ color: 'inherit', my: 2, maxWidth: '24ch', overflowWrap: 'anywhere' }}>Selamat datang, {nama.split(' ')[0]}</Typography>
             <Typography sx={{ maxWidth: '65ch', mb: 3 }}>Telusuri capaian fasilitas kesehatan dan temukan hal yang perlu mendapat perhatian.</Typography>
             <Button variant="contained" color="inherit" href="/kepatuhanfkrtl" onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); handleMenuSelect('Capaian Kepatuhan FKRTL'); } }} sx={{ bgcolor: 'background.paper', color: 'text.primary', boxShadow: 'none', '&:hover': { bgcolor: 'background.default' } }}>Buka kepatuhan FKRTL</Button>
           </Paper>
+          {petugasSiap && (profilRs.data?.lengkap === false || jumlahPemberitahuan > 0) && <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3, mb: 3 }}>
+            {profilRs.data?.lengkap === false && <Paper component="section" elevation={0} aria-labelledby="pengingat-profil" sx={{ p: 3, borderRadius: 3 }}><Typography id="pengingat-profil" variant="h3" component="h2" sx={{ mb: 1 }}>Profil faskes belum lengkap</Typography><Typography color="text.secondary" sx={{ mb: 2 }}>Lengkapi nama dan nomor HP PIC serta email faskes. Data ini dipakai bila akun petugas perlu dipulihkan.</Typography><Button variant="contained" {...tautanInternal('Profil faskes')}>Lengkapi profil</Button></Paper>}
+            {jumlahPemberitahuan > 0 && <Paper component="section" elevation={0} aria-labelledby="pengingat-pemberitahuan" sx={{ p: 3, borderRadius: 3 }}><Typography id="pengingat-pemberitahuan" variant="h3" component="h2" sx={{ mb: 1 }}>Ada {jumlahPemberitahuan} pemberitahuan keamanan</Typography><Typography color="text.secondary" sx={{ mb: 2 }}>Periksa apakah kejadian pada profil faskes ini memang permintaan faskes Anda.</Typography><Button {...tautanInternal('Profil faskes')}>Lihat</Button></Paper>}
+          </Box>}
           <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, gap: 3, mb: 3 }}>
             {[['Pemanfaatan Antrol FKRTL','Antrean online FKRTL','Pahami pemanfaatan antrean rumah sakit, dari fasilitas hingga poliklinik.'],['Capaian Kepatuhan FKTP','Antrean online FKTP','Tinjau pemanfaatan antrean online fasilitas kesehatan tingkat pertama.']].filter(([key]) => menuBoleh(key, user?.role)).map(([key,label,description]) => <Paper key={key} elevation={0} sx={{ p: 3, borderRadius: 3 }}><Avatar variant="rounded" sx={{ bgcolor: 'primary.light', color: 'primary.dark', mb: 2 }}><NavIcon name={key} /></Avatar><Typography variant="h3" component="h2" sx={{ mb: 1 }}>{label}</Typography><Typography color="text.secondary" sx={{ mb: 2 }}>{description}</Typography><Button href={MENU_TO_ROUTE[key]} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); handleMenuSelect(key); } }}>Buka laporan</Button></Paper>)}
           </Box>
@@ -245,6 +291,13 @@ export const InsightTracerDashboard: React.FC = () => {
       </main>
     </Box>
     {searchOpen && <AdminDialog label="Cari menu" onClose={() => { setSearchOpen(false); setMenuQuery(''); }}><Box sx={{ p: { xs: 2, sm: 3 } }}><Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}><Typography component="h2" variant="h3">Cari menu</Typography><IconButton aria-label="Tutup pencarian" onClick={() => setSearchOpen(false)}><IconX size={20} /></IconButton></Stack><TextField fullWidth id="menu-search" label="Nama menu" type="search" value={menuQuery} onChange={event => setMenuQuery(event.target.value)} placeholder="Kepatuhan, antrean, integrasi…" autoComplete="off" /><Typography role="status" variant="caption" color="text.secondary" sx={{ display: 'block', my: 2 }}>{menuResults.length} menu ditemukan</Typography><List component="nav" aria-label="Hasil pencarian menu">{menuResults.map(item => <ListItemButton component="a" key={item.key} href={MENU_TO_ROUTE[item.key]} onClick={event => { if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); handleMenuSelect(item.key); } }} sx={{ borderRadius: 2 }}><ListItemIcon><NavIcon name={item.key} /></ListItemIcon><ListItemText primary={item.label} secondary={item.group} /></ListItemButton>)}</List>{menuResults.length === 0 && <Typography color="text.secondary">Tidak ada menu yang cocok. Coba kata lain, seperti “kepatuhan”.</Typography>}</Box></AdminDialog>}
+    <Dialog open={menuTertunda !== null} onClose={() => setMenuTertunda(null)} aria-labelledby="buang-perubahan-judul" maxWidth="xs" fullWidth>
+      <DialogTitle id="buang-perubahan-judul">Buang perubahan yang belum disimpan?</DialogTitle>
+      <DialogActions sx={{ px: 3, pb: 2 }}>
+        <Button autoFocus onClick={() => setMenuTertunda(null)} sx={{ minHeight: 44 }}>Tetap di sini</Button>
+        <Button color="error" variant="contained" onClick={() => { tandaiPerubahan(false); setMenuTertunda(null); if (menuTertunda) handleMenuSelect(menuTertunda); }} sx={{ minHeight: 44 }}>Buang</Button>
+      </DialogActions>
+    </Dialog>
     {showLogoutModal && <AdminDialog label="Keluar dari SAPA?" onClose={() => setShowLogoutModal(false)}><div className="sapa-dialog"><p className="sapa-eyebrow">AKUN PENGGUNA</p><h2 id="logout-title">Keluar dari SAPA?</h2><p id="logout-description" className="sapa-description">Sesi kerja Anda akan berakhir. Masuk kembali untuk melanjutkan pemantauan layanan.</p><div className="sapa-dialog-actions"><AnimatedButton className="sapa-button sapa-button-secondary" onClick={() => setShowLogoutModal(false)}>Batal</AnimatedButton><AnimatedButton className="sapa-button sapa-button-danger" onClick={() => {
                   logoutUser();
                   setShowLogoutModal(false);

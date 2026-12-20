@@ -322,7 +322,7 @@ export function MonitoringSuratKontrolDashboard() {
         {dataBulan && <p className="sk-data-per">Data SEP sampai <strong>{tanggalSampai(dataBulan.sampai)}</strong> · sumber BI BPJS Kesehatan</p>}
       </div>
       {props && <span className="flex flex-wrap items-start gap-2">
-        {(admin || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} terkunci={terkunci} />}
+        {(admin || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} kodeAkun={admin ? '' : r?.rs?.kode || ''} />}
         <span>
         <button type="button" className="sapa-button sapa-button-secondary" onClick={() => setJpeg('menyiapkan')} disabled={!d || jpeg === 'menyiapkan'} aria-busy={jpeg === 'menyiapkan'}>
           {jpeg === 'menyiapkan' ? 'Menyiapkan JPEG…' : 'Unduh JPEG'}</button>

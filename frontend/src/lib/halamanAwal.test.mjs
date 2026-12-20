@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./halamanAwal.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { HALAMAN_AWAL, HALAMAN_MASUK, alamatSetelahMasuk, alamatHalamanMasuk, tujuanSetelahMasuk } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { HALAMAN_AWAL, HALAMAN_MASUK, alamatSetelahMasuk, alamatHalamanMasuk, tujuanSetelahMasuk, diHalamanKonfirmasiEmail, tokenDariHash, bacaJawabanKonfirmasi } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 
 test('alamat akar diarahkan ke Beranda', () => {
   assert.equal(HALAMAN_AWAL, '/home');
@@ -51,4 +51,31 @@ test('kembali tidak boleh membawa ke /login lagi', () => {
 test('setelah masuk, /login diarahkan ke Beranda', () => {
   assert.equal(alamatSetelahMasuk('/login'), '/home');
   assert.equal(alamatSetelahMasuk('/login/'), '/home');
+});
+
+test('halaman konfirmasi email dikenali dari jalurnya saja', () => {
+  assert.equal(diHalamanKonfirmasiEmail('/konfirmasi-email'), true);
+  assert.equal(diHalamanKonfirmasiEmail('/konfirmasi-email/'), true);
+  assert.equal(diHalamanKonfirmasiEmail('/konfirmasi-email-lain'), false);
+  assert.equal(diHalamanKonfirmasiEmail('/profil-faskes'), false);
+});
+
+test('token diambil dari hash; yang kosong atau berisi karakter asing ditolak', () => {
+  const token = 'Ab_-'.repeat(10) + 'xyz';
+  assert.equal(tokenDariHash(`#token=${token}`), token);
+  assert.equal(tokenDariHash(`#a=1&token=${token}`), token);
+  assert.equal(tokenDariHash(''), null);
+  assert.equal(tokenDariHash('#token='), null);
+  assert.equal(tokenDariHash('#token=ab%20cd'), null);
+  assert.equal(tokenDariHash(`#token=${'a'.repeat(201)}`), null);
+});
+
+test('jawaban konfirmasi: keadaan server dipakai, selain itu galat', () => {
+  assert.deepEqual(bacaJawabanKonfirmasi({ ok: true, isi: { keadaan: 'berhasil', email_baru: 'baru@contoh.invalid' } }), { keadaan: 'berhasil', emailBaru: 'baru@contoh.invalid' });
+  for (const keadaan of ['tidak_dikenal', 'dipakai', 'dicabut', 'kedaluwarsa', 'galat']) {
+    assert.deepEqual(bacaJawabanKonfirmasi({ ok: false, isi: { detail: 'x', keadaan } }), { keadaan, emailBaru: '' });
+  }
+  assert.deepEqual(bacaJawabanKonfirmasi({ ok: false, isi: { detail: 'Isian tidak sah.' } }), { keadaan: 'galat', emailBaru: '' });
+  assert.deepEqual(bacaJawabanKonfirmasi({ ok: false, isi: null }), { keadaan: 'galat', emailBaru: '' });
+  assert.deepEqual(bacaJawabanKonfirmasi({ ok: false, isi: { keadaan: 'berhasil' } }), { keadaan: 'galat', emailBaru: '' }, 'berhasil hanya bila status ok');
 });

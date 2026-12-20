@@ -12,7 +12,7 @@ export const PESAN_FITUR_BELUM_TERSEDIA = 'Fitur ini belum tersedia di sistem ak
 export const PESAN_HANYA_AKUN_LOKAL = 'Pengaturan akun hanya tersedia di sistem akun baru.';
 
 /** Menu yang memakai layanan akun lama (pengelolaan pengguna); tidak tersedia di mode bff. */
-const MENU_LAYANAN_AKUN_LAMA = new Set(['Pengguna FKRTL']);
+const MENU_LAYANAN_AKUN_LAMA = new Set(['Pengguna FKRTL', 'Profil faskes']);
 /** Menu yang hanya ada untuk akun lokal (mode bff). */
 const MENU_AKUN_LOKAL = new Set([MENU_PENGATURAN_AKUN]);
 

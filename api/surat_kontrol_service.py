@@ -407,13 +407,3 @@ def simpanan_baru(lama: Optional[bytes], bulan: str, data: dict, meta: Dict[str,
     isi["bulan"][cek_bulan(bulan)] = {**data, "meta": dict(meta)}
     isi["bulan"] = dict(sorted(isi["bulan"].items()))
     return gzip.compress(json.dumps(isi, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), mtime=0)
-
-
-def untuk_petugas(data: dict, kode: str) -> dict:
-    """Petugas RS: baris Faskes hanya RS sendiri dan KPI dari baris itu. Tren dan Poli tetap total cabang
-    (keputusan CEO 2b), karena tidak memuat angka per RS."""
-    hasil = {"sampai": data.get("sampai", "")}  # daftar izin, bukan daftar tolak
-    for j in JENIS:
-        milik = [f for f in data[j]["faskes"] if f["kode"] == kode]
-        hasil[j] = {"total": _jumlah(milik), "faskes": milik, "poli": data[j]["poli"], "tren": data[j]["tren"]}
-    return hasil
