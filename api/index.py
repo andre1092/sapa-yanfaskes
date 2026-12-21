@@ -1076,7 +1076,7 @@ async def simpan_profil_admin(request: Request, user=Depends(require_super_admin
     if "@" in nama:
         raise HTTPException(status_code=400, detail="Jangan pakai alamat email sebagai nama tampilan.", headers=_NO_STORE_PIN)
     if not _RE_NAMA_TAMPILAN.fullmatch(nama):
-        raise HTTPException(status_code=400, detail="Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -",
+        raise HTTPException(status_code=400, detail="Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.",
                             headers=_NO_STORE_PIN)
     try:
         lama = await profil_fkrtl.simpan_nama_admin(str(user.get("sub", "")), nama)

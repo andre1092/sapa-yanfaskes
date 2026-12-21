@@ -47,7 +47,7 @@ export function DialogProfilSaya({ open, kunci, namaTersimpan, namaAkun, email, 
     <DialogContent>
       <TextField label="Nama tampilan" value={nama} onChange={event => setNama(event.target.value)} inputRef={isian} autoFocus fullWidth margin="dense"
         error={Boolean(galat)} slotProps={{ htmlInput: { maxLength: 80 } }}
-        helperText={galat ?? `Tampil di menu akun dan di pemberitahuan ke faskes sebagai "Super Admin {nama}".${namaTersimpan ? '' : ' Saat ini memakai nama dari akun login.'}`} />
+        helperText={galat ?? `Tampil di menu akun dan di pemberitahuan ke faskes sebagai "Super Admin ${nama.trim() || '…'}".${namaTersimpan ? '' : ' Saat ini memakai nama dari akun login.'}`} />
       <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.5, mt: 2, mb: 1, '& dd': { m: 0, overflowWrap: 'anywhere' } }}>
         <Typography component="dt" color="text.secondary">Email</Typography><Typography component="dd">{email || '-'}</Typography>
         <Typography component="dt" color="text.secondary">Peran</Typography><Typography component="dd">{peran}</Typography>

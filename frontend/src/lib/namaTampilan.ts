@@ -23,5 +23,7 @@ export function peranTampilan(role: string | null | undefined): string {
 export function periksaNamaTampilan(nama: string): string | null {
   if (nama.length < 3 || nama.length > 60) return 'Nama tampilan perlu 3–60 karakter.';
   if (nama.includes('@')) return 'Jangan pakai alamat email sebagai nama tampilan.';
+  // Padanan [\w .,'()-] Python (huruf dan angka Unicode).
+  if (!/^[\p{L}\p{N}_ .,'()-]+$/u.test(nama)) return "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.";
   return null;
 }

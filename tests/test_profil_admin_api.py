@@ -42,7 +42,7 @@ def test_simpan_nama_tampilan_dan_riwayat_mencatat_nama_lama_dan_baru(api, pr, n
     ({"nama": "Ab"}, "Nama tampilan perlu 3–60 karakter."), ({"nama": "A" * 61}, "Nama tampilan perlu 3–60 karakter."),
     ({"nama": None}, "Nama tampilan perlu 3–60 karakter."), ({}, "Nama tampilan perlu 3–60 karakter."),
     ({"nama": "andi@contoh.invalid"}, "Jangan pakai alamat email sebagai nama tampilan."),
-    ({"nama": "Andi <b>"}, "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -"),
+    ({"nama": "Andi <b>"}, "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -."),
 ])
 def test_nama_tampilan_tidak_sah_400_tanpa_menyimpan(api, pr, nama, isian, pesan):
     res = call(api, "PUT", "/api/v1/profil-admin", SUPER, body=isian)

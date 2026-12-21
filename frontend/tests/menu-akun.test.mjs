@@ -49,7 +49,8 @@ test('nama tampilan: 3–60 karakter dan bukan alamat email, sama dengan pemerik
   assert.equal(periksaNamaTampilan('Ab'), 'Nama tampilan perlu 3–60 karakter.');
   assert.equal(periksaNamaTampilan('A'.repeat(61)), 'Nama tampilan perlu 3–60 karakter.');
   assert.equal(periksaNamaTampilan('admin@contoh.invalid'), 'Jangan pakai alamat email sebagai nama tampilan.');
-  assert.equal(periksaNamaTampilan('Andi Admin'), null);
+  assert.equal(periksaNamaTampilan('Andi <b>'), "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.");
+  for (const sah of ['Andi Admin', "dr. Siti Nur'aini (Admin-2)", 'Ádám Ñoño']) assert.equal(periksaNamaTampilan(sah), null, sah);
 });
 
 test('dialog Profil saya: nama tampilan bisa diubah, email dan peran hanya dibaca', async () => {
@@ -60,7 +61,7 @@ test('dialog Profil saya: nama tampilan bisa diubah, email dan peran hanya dibac
   const dialog = namaTersimpan => bersih(renderToString(h(ThemeProvider, { theme: tema }, h(QueryClientProvider, { client: new QueryClient() },
     h(DialogProfilSaya, { open: true, kunci: ['profil-admin', 'u1'], namaTersimpan, namaAkun: 'Admin Uji', email: 'admin@contoh.invalid', peran: 'Super Admin', onClose() {}, onExited() {} })))));
   const awal = dialog(null);
-  for (const teks of ['Profil saya', 'Nama tampilan', 'value="Admin Uji"', 'Saat ini memakai nama dari akun login.', 'admin@contoh.invalid', 'Super Admin',
+  for (const teks of ['Profil saya', 'Nama tampilan', 'value="Admin Uji"', 'sebagai &quot;Super Admin Admin Uji&quot;', 'Saat ini memakai nama dari akun login.', 'admin@contoh.invalid', 'Super Admin',
     'Email dan peran diatur lewat akun login.']) assert.ok(awal.includes(teks), teks);
   assert.equal((awal.match(/<input\b/g) ?? []).length, 1, 'hanya nama tampilan yang bisa diisi');
   const tersimpan = dialog('Andi Admin');
