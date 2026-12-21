@@ -34,6 +34,15 @@ test('menu akun Super Admin: Profil saya dan Keluar; tanpa profil tersimpan hany
   assert.deepEqual(itemMenu(isi({ nama: 'Admin Uji', peran: 'Super Admin' })), ['Keluar']);
 });
 
+test('menu akun Super Admin: Profil saya sudah tampil saat profil masih dimuat, nonaktif dengan teks memuat', () => {
+  const html = isi({ nama: 'Admin Uji', peran: 'Super Admin', onProfilSaya() {}, profilSaya: { kunci: [], namaTersimpan: null, namaAkun: 'Admin Uji', memuat: true } });
+  const profil = html.match(/<li\b[^>]*role="menuitem"[^>]*>(?:(?!<\/li>)[\s\S])*Profil saya[\s\S]*?<\/li>/)?.[0] ?? '';
+  assert.match(profil, /aria-disabled="true"/);
+  assert.match(profil, /memuat/);
+  const siap = isi({ nama: 'Admin Uji', peran: 'Super Admin', onProfilSaya() {}, profilSaya: { kunci: [], namaTersimpan: null, namaAkun: 'Admin Uji' } });
+  assert.doesNotMatch(siap, /aria-disabled="true"|memuat/);
+});
+
 test('chip nama adalah tombol pembuka menu, dengan titik penanda bila ada pemberitahuan', () => {
   const tombol = props => renderToString(h(MenuAkun, { ...dasar, item: [], jumlahPemberitahuan: 0, ...props })).match(/<button\b[^>]*>/)?.[0] ?? '';
   const t = tombol();

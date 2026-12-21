@@ -15,7 +15,8 @@ type Props = {
   onKeluar: () => void;
   /** Super Admin: item Profil saya membuka dialog nama tampilan. */
   onProfilSaya?: () => void;
-  profilSaya?: { kunci: unknown[]; namaTersimpan: string | null; namaAkun: string };
+  /** memuat: profil belum terbaca; item tampil nonaktif supaya fiturnya tidak terlihat hilang. */
+  profilSaya?: { kunci: unknown[]; namaTersimpan: string | null; namaAkun: string; memuat?: boolean };
 };
 
 const tersembunyi = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
@@ -31,7 +32,7 @@ function KepalaAkun({ nama, email, peran, namaFaskes }: Pick<Props, 'nama' | 'em
 }
 KepalaAkun.muiSkipListHighlight = true;
 
-export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar, onProfilSaya, ...identitas }: Props) {
+export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar, onProfilSaya, profilSaya, ...identitas }: Props) {
   const pilih = (kunci: string) => (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); onPilih(kunci);
@@ -43,7 +44,9 @@ export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar
       <Box component="span" sx={{ flexGrow: 1 }}>{label}</Box>
       {kunci === 'Profil faskes' && jumlahPemberitahuan > 0 && <Chip size="small" color="error" label={<><span aria-hidden="true">{jumlahPemberitahuan}</span><Box component="span" sx={tersembunyi}>{jumlahPemberitahuan} pemberitahuan keamanan</Box></>} />}
     </MenuItem>),
-    ...(onProfilSaya ? [<MenuItem key="profil-saya" onClick={onProfilSaya} sx={{ minHeight: { xs: 48, sm: 44 } }}>Profil saya</MenuItem>] : []),
+    ...(onProfilSaya ? [<MenuItem key="profil-saya" onClick={onProfilSaya} disabled={profilSaya?.memuat} sx={{ minHeight: { xs: 48, sm: 44 } }}>
+      Profil saya{profilSaya?.memuat && <Box component="span" sx={tersembunyi}>, memuat</Box>}
+    </MenuItem>] : []),
     ...(item.length || onProfilSaya ? [<Divider key="pisah-2" />] : []),
     <MenuItem key="keluar" onClick={onKeluar} sx={{ minHeight: { xs: 48, sm: 44 }, gap: 1.5, color: 'error.main' }}><IconLogout size={20} aria-hidden="true" />Keluar</MenuItem>,
   ];

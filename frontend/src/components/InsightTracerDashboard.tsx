@@ -274,7 +274,7 @@ export const InsightTracerDashboard: React.FC = () => {
         <IconButton aria-label={effectiveTheme === 'dark' ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={gantiTema} className="sapa-ikon-tukar" sx={{ color: 'secondary.main', bgcolor: 'secondary.light', borderRadius: 2 }}>{effectiveTheme === 'dark' ? <IconSun size={20} /> : <IconMoon size={20} />}</IconButton>
         <MenuAkun nama={nama} email={user?.email ?? ''} peran={peran} namaFaskes={profilRs.data?.faskes.nama_ppk} item={itemAkun} jumlahPemberitahuan={jumlahPemberitahuan}
           href={key => MENU_TO_ROUTE[key]} onPilih={handleMenuSelect}
-          profilSaya={superAdminAuth0 && profilAdmin.isSuccess ? { kunci: kunciProfilAdmin, namaTersimpan: profilAdmin.data.nama, namaAkun } : undefined} onKeluar={() => setShowLogoutModal(true)} />
+          profilSaya={superAdminAuth0 && !profilAdmin.isError ? { kunci: kunciProfilAdmin, namaTersimpan: profilAdmin.data?.nama ?? null, namaAkun, memuat: !profilAdmin.isSuccess } : undefined} onKeluar={() => setShowLogoutModal(true)} />
       </Toolbar>
     </AppBar>
     {desktop ? navigation : <Drawer variant="temporary" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} slotProps={{ paper: { sx: { width: 'min(264px, 100vw)', border: 0, bgcolor: 'transparent', backgroundImage: 'none', boxShadow: 'none' } } }}>{navigation}</Drawer>}
