@@ -1078,6 +1078,10 @@ async def simpan_profil_admin(request: Request, user=Depends(require_super_admin
     if not _RE_NAMA_TAMPILAN.fullmatch(nama):
         raise HTTPException(status_code=400, detail="Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.",
                             headers=_NO_STORE_PIN)
+    if not re.search(r"[A-Za-z]", nama):  # huruf tak terlihat atau tanda baca saja tidak terbaca sebagai nama
+        raise HTTPException(status_code=400, detail="Nama tampilan perlu memuat huruf.", headers=_NO_STORE_PIN)
+    if nama.lower().startswith("super admin"):
+        raise HTTPException(status_code=400, detail='Tidak perlu menulis "Super Admin"; awalan itu ditambahkan otomatis.', headers=_NO_STORE_PIN)
     try:
         lama = await profil_fkrtl.simpan_nama_admin(str(user.get("sub", "")), nama)
     except Exception as exc:
@@ -4502,7 +4506,8 @@ async def ssbi_integrasikan(request: Request, user=Depends(require_admin)):
         "bulan": ",".join(r["bulan"]), "sha256": sha,
         "nama_berkas": _ssbi_nama_berkas(request),
         "diunggah_pada": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00"),
-        "diunggah_oleh": await _nama_admin(user),
+        # Properti Drive: kunci + nilai paling banyak 124 byte UTF-8 ("diunggah_oleh" 13 byte).
+        "diunggah_oleh": (await _nama_admin(user)).encode()[:111].decode("utf-8", "ignore").strip(),
     }
     isi = await run_in_threadpool(ssbi_jadwal_service.ke_gzip, hasil.baris)
     async with _ssbi_kunci() as dapat:

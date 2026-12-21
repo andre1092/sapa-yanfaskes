@@ -40,14 +40,16 @@ export function DialogProfilSaya({ open, kunci, namaTersimpan, namaAkun, email, 
     setGalat(null);
     simpan.mutate(baru);
   };
+  // Selama menyimpan dialog tidak bisa ditutup, supaya hasil dan galatnya tetap terlihat.
+  const tutup = () => { if (!simpan.isPending) onClose(); };
   const mulai = () => { setNama(namaTersimpan ?? namaAkun); setGalat(null); tersimpan.current = false; };
-  return <Dialog open={open} onClose={onClose} fullScreen={layarKecil} fullWidth maxWidth="xs" disableRestoreFocus aria-labelledby="judul-profil-saya"
+  return <Dialog open={open} onClose={tutup} fullScreen={layarKecil} fullWidth maxWidth="xs" disableRestoreFocus aria-labelledby="judul-profil-saya"
     slotProps={{ paper: { component: 'form', onSubmit: kirim }, transition: { onEnter: mulai, onExited: () => onExited(tersimpan.current) } }}>
     <DialogTitle id="judul-profil-saya">Profil saya</DialogTitle>
     <DialogContent>
       <TextField label="Nama tampilan" value={nama} onChange={event => setNama(event.target.value)} inputRef={isian} autoFocus fullWidth margin="dense"
         error={Boolean(galat)} slotProps={{ htmlInput: { maxLength: 80 } }}
-        helperText={galat ?? `Tampil di menu akun dan di pemberitahuan ke faskes sebagai "Super Admin ${nama.trim() || '…'}".${namaTersimpan ? '' : ' Saat ini memakai nama dari akun login.'}`} />
+        helperText={galat ? <span role="alert">{galat}</span> : `Tampil di menu akun dan di pemberitahuan ke faskes sebagai "Super Admin ${nama.trim() || '…'}".${namaTersimpan ? '' : ' Saat ini memakai nama dari akun login.'}`} />
       <Box component="dl" sx={{ display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.5, mt: 2, mb: 1, '& dd': { m: 0, overflowWrap: 'anywhere' } }}>
         <Typography component="dt" color="text.secondary">Email</Typography><Typography component="dd">{email || '-'}</Typography>
         <Typography component="dt" color="text.secondary">Peran</Typography><Typography component="dd">{peran}</Typography>
@@ -55,7 +57,7 @@ export function DialogProfilSaya({ open, kunci, namaTersimpan, namaAkun, email, 
       <Typography variant="body2" color="text.secondary">Email dan peran diatur lewat akun login.</Typography>
     </DialogContent>
     <DialogActions>
-      <Button onClick={onClose}>Batal</Button>
+      <Button onClick={tutup} disabled={simpan.isPending}>Batal</Button>
       <Button type="submit" variant="contained" aria-busy={simpan.isPending}>{simpan.isPending ? 'Menyimpan…' : 'Simpan'}</Button>
     </DialogActions>
   </Dialog>;

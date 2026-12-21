@@ -50,6 +50,9 @@ test('nama tampilan: 3–60 karakter dan bukan alamat email, sama dengan pemerik
   assert.equal(periksaNamaTampilan('A'.repeat(61)), 'Nama tampilan perlu 3–60 karakter.');
   assert.equal(periksaNamaTampilan('admin@contoh.invalid'), 'Jangan pakai alamat email sebagai nama tampilan.');
   assert.equal(periksaNamaTampilan('Andi <b>'), "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.");
+  assert.equal(periksaNamaTampilan('((( 123'), 'Nama tampilan perlu memuat huruf.');
+  assert.equal(periksaNamaTampilan('\u3164\u3164\u3164'), 'Nama tampilan perlu memuat huruf.');
+  assert.equal(periksaNamaTampilan('Super Admin Budi'), 'Tidak perlu menulis "Super Admin"; awalan itu ditambahkan otomatis.');
   for (const sah of ['Andi Admin', "dr. Siti Nur'aini (Admin-2)", 'Ádám Ñoño']) assert.equal(periksaNamaTampilan(sah), null, sah);
 });
 

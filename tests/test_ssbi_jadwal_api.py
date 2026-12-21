@@ -294,6 +294,20 @@ def test_uploader_display_name_is_kept(env, monkeypatch):
     assert drive.properti["diunggah_oleh"] == "Andreas Dwi"
 
 
+def test_nama_tampilan_panjang_dipotong_supaya_muat_di_properti_drive(env, monkeypatch):
+    api, drive, call, _ = env
+    nama = "Ỹễỷ Ữừự Ẫậẩ Ệềể Ộồổ Ỡờở Ặằẳ Ịỉị Ọọỏ Ụủụ Ỳỷỹ Ẹẻẽ Ếềệ Ỗộổ Ởỡợ"  # 59 huruf Latin, 149 byte UTF-8
+    assert len(nama) <= 60 and len(("diunggah_oleh" + nama).encode()) > 124
+
+    async def tersimpan(sub):
+        return nama
+
+    monkeypatch.setattr(api.profil_fkrtl, "nama_admin", tersimpan)
+    unggah(call, roles=["super_admin"])
+    oleh = drive.properti["diunggah_oleh"]
+    assert len(("diunggah_oleh" + oleh).encode()) <= 124 and nama.startswith(oleh) and len(oleh) >= 30
+
+
 def test_utf16_tab_upload_is_integrated(env):
     from test_ssbi_jadwal_service import _tsv
     _, drive, call, _ = env

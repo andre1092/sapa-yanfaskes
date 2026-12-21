@@ -25,5 +25,7 @@ export function periksaNamaTampilan(nama: string): string | null {
   if (nama.includes('@')) return 'Jangan pakai alamat email sebagai nama tampilan.';
   // Padanan [\w .,'()-] Python (huruf dan angka Unicode).
   if (!/^[\p{L}\p{N}_ .,'()-]+$/u.test(nama)) return "Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -.";
+  if (!/[A-Za-z]/.test(nama)) return 'Nama tampilan perlu memuat huruf.';
+  if (nama.toLowerCase().startsWith('super admin')) return 'Tidak perlu menulis "Super Admin"; awalan itu ditambahkan otomatis.';
   return null;
 }
