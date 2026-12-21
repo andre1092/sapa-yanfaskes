@@ -244,7 +244,7 @@ def _baca_poli(raw, apa):
         raise _tata_letak(apa)
     nama = rows[1][1:]
     # BI bisa memuat satu poli tanpa nama: disimpan kosong seperti di BI. Dua yang kosong tertolak sebagai nama ganda.
-    if len(set(nama)) != len(nama) or len(nama) > BATAS_POLI:
+    if len(rows[0]) != len(rows[1]) or len(set(nama)) != len(nama) or len(nama) > BATAS_POLI:
         raise _tata_letak(apa)
     _, per = _status_di_baris(rows[2:], "", apa)
     if any(len(v) != len(nama) for v in per.values()):

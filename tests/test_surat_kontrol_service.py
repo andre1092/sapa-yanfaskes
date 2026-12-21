@@ -210,6 +210,12 @@ def test_two_nameless_or_duplicate_poli_are_refused(nama):
         sk.periksa_bulan("2026-11", ganti(sepuluh(), 8, _poli_ri(*nama)))
 
 
+def test_poli_header_shorter_than_names_is_refused():
+    berkas = _berkas([["", *["Poli Tuju SEP"] * 2], ["", "ANAK", "SARAF", ""], [LT, "", "2", ""], [EQ, "6", "1,494", ""], [GT, "", "", "271"]])
+    with pytest.raises(sk.BerkasDitolak, match="Tata letak berkas Poli rawat inap tidak dikenali"):
+        sk.periksa_bulan("2026-11", ganti(sepuluh(), 8, berkas))
+
+
 def test_inpatient_larger_than_outpatient_is_warned():
     berkas = satu_jenis("RJ", angka={LT: {RS[0]: 10}}) + satu_jenis("RI")
     assert any("tertukar" in p for p in sk.periksa_bulan("2026-11", berkas).ringkasan["peringatan"])
