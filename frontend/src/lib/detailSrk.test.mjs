@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import ts from 'typescript';
+import { muat } from '../../tests/muat-modul.mjs';
 
-const source = await readFile(new URL('./detailSrk.ts', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const s = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
-
+const s = await muat('lib/detailSrk.ts');
 const bersihkan = isi => s.bersihkanDetailBerkas(new Blob([isi]), '2026-09');
 
 // Nilai palsu; pola nomor tiruan.
@@ -131,6 +127,7 @@ test('baris < SEP dan bulan sebelum 3 bulan terakhir dilewati dan dihitung, sisa
   const h = await bersihkan([KEPALA, KECIL, LAMA, KECIL.replaceAll('November 3', 'August 31'), BARIS, BARIS.replaceAll('November 3', 'September 1'), ''].join('\r\n'));
   assert.equal(h.galat, null);
   assert.deepEqual(h.lewat, { lebihKecil: 2, bulanLama: 1 });
+  assert.deepEqual(h.bulan, ['2026-11', '2026-09']);
   assert.equal(h.baris, 2);
   assert.equal(h.csv.split('\r\n').length, 4);
   assert.ok(!h.csv.includes('August') && !h.csv.includes('Lebih Kecil'));
@@ -146,6 +143,7 @@ test('berkas yang semua barisnya dilewati bukan galat, dan gabungan menjumlahkan
   assert.equal(a.galat, null); assert.equal(a.baris, 0);
   const g = s.gabungDetailCsv([a, b]);
   assert.equal(g.baris, 1); assert.deepEqual(g.lewat, { lebihKecil: 1, bulanLama: 1 });
+  assert.deepEqual(g.bulan, ['2026-11']);
 });
 
 test('kutip ganda, sel berisi baris baru, dan CRLF tetap benar walau berkas terpotong di mana pun', async () => {
@@ -163,6 +161,21 @@ test('teks baris yang dilewati hanya menyebut yang ada', () => {
   assert.equal(s.teksLewat({ lebihKecil: 741089, bulanLama: 1751 }), 'Dilewati: 741.089 baris < SEP dan 1.751 baris di luar 3 bulan terakhir.');
   assert.equal(s.teksLewat({ lebihKecil: 2, bulanLama: 0 }), 'Dilewati: 2 baris < SEP.');
   assert.equal(s.teksLewat({ lebihKecil: 0, bulanLama: 0 }), '');
+});
+
+test('bulan tanpa baris tersimpan dan bulan yang jauh lebih sedikit dijelaskan', () => {
+  const bulan = ['2026-12', '2026-10', '2026-11'];
+  assert.deepEqual(s.catatanBulan(bulan, { '2026-11': 49 }, { '2026-10': 15, '2026-11': 99 }), [
+    { teks: 'Oktober 2026: tidak ada baris = SEP atau > SEP di berkas ini, jadi data yang tersimpan tidak berubah.', waspada: true },
+    { teks: 'Data November 2026 di berkas (49 baris) jauh lebih sedikit daripada yang tersimpan (99 baris). Pastikan semua berkas bulan itu sudah dipilih.', waspada: true },
+    { teks: 'Desember 2026: tidak ada baris = SEP atau > SEP di berkas ini; belum ada data untuk bulan ini.', waspada: false },
+  ]);
+  assert.deepEqual(s.catatanBulan(['2026-11'], { '2026-11': 50 }, { '2026-11': 100 }), []);
+});
+
+test('daftar bulan tersimpan yang gagal dimuat tidak disebut "belum ada data"', () => {
+  assert.deepEqual(s.catatanBulan(['2026-10', '2026-11'], { '2026-11': 1 }, null), [
+    { teks: 'Oktober 2026: tidak ada baris = SEP atau > SEP di berkas ini.', waspada: false }]);
 });
 
 test('bulan minimum mengikuti tanggal WIB dan melewati pergantian tahun', () => {
