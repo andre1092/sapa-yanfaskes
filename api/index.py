@@ -784,16 +784,28 @@ def _cek_masuk_ulang(claims: dict) -> None:
         raise HTTPException(status_code=403, detail=PESAN_MASUK_ULANG, headers=_NO_STORE_PIN)
 
 
-def _oleh_super_admin(claims: dict) -> str:
+async def _nama_admin(claims) -> str:
+    """Nama tampilan admin: nama di Profil saya bila ada, lalu nama akun login (_ssbi_nama_admin)."""
+    if not LOGIN_BFF:
+        try:
+            nama = await profil_fkrtl.nama_admin(str(claims.get("sub", "")))
+            if nama:
+                return nama
+        except Exception as exc:
+            logger.warning("Nama tampilan admin tidak terbaca: %s", type(exc).__name__)
+    return await run_in_threadpool(_ssbi_nama_admin, claims)
+
+
+async def _oleh_super_admin(claims: dict) -> str:
     """Pelaku untuk pemberitahuan faskes: "Super Admin {nama}", atau "Super Admin" bila nama akunnya tidak terbaca."""
-    nama = _ssbi_nama_admin(claims)
+    nama = await _nama_admin(claims)
     return nama if nama == "Super Admin" else f"Super Admin {nama}"
 
 
-def _oleh_untuk_akun(claims: dict, akun: dict) -> str:
+async def _oleh_untuk_akun(claims: dict, akun: dict) -> str:
     """Pemberitahuan sandi menyebut juga akun petugasnya; tabel notifikasi hanya punya satu kolom pelaku."""
     nama = str(akun.get("name") or "").strip()
-    return _oleh_super_admin(claims) + (f" untuk akun {nama}" if nama and "@" not in nama else "")
+    return await _oleh_super_admin(claims) + (f" untuk akun {nama}" if nama and "@" not in nama else "")
 
 
 def _entri_audit(request: Request, claims: dict, status: int) -> dict:
@@ -854,7 +866,7 @@ async def lihat_pin_rs(kode: str, request: Request, user=Depends(require_super_a
     """PIN hanya keluar bila baris audit, notifikasi RS, dan kuota sudah tertulis dalam satu transaksi."""
     _kode_path(kode)
     _cek_masuk_ulang(user)
-    oleh = await run_in_threadpool(_oleh_super_admin, user)
+    oleh = await _oleh_super_admin(user)
     try:
         pin = await profil_fkrtl.lihat_pin(kode, _entri_audit(request, user, 200), oleh)
     except Exception as exc:
@@ -877,7 +889,7 @@ async def rotasi_pin_rs(request: Request, user=Depends(require_super_admin_auth0
 @app.post("/api/v1/pengguna-fkrtl/rs/{kode}/pin/atur-ulang")
 async def atur_ulang_pin_rs(kode: str, request: Request, user=Depends(require_super_admin_auth0)):
     _kode_path(kode)
-    oleh = await run_in_threadpool(_oleh_super_admin, user)
+    oleh = await _oleh_super_admin(user)
     try:
         await profil_fkrtl.atur_ulang_pin(kode, _entri_audit(request, user, 204), oleh)
     except Exception as exc:
@@ -1038,6 +1050,40 @@ def _email_isian(nilai, wajib: bool):
 
 def _profil_json(profil: dict) -> dict:
     return jsonable_encoder(profil)
+
+
+_RE_NAMA_TAMPILAN = re.compile(r"[\w .,'()-]+")
+
+
+@app.get("/api/v1/profil-admin")
+async def profil_admin(user=Depends(require_super_admin_auth0)):
+    """Profil saya (Super Admin): nama tampilan tersimpan, atau null bila masih memakai nama akun login."""
+    try:
+        nama = await profil_fkrtl.nama_admin(str(user.get("sub", "")))
+    except Exception as exc:
+        _galat_profil(exc)
+    return JSONResponse(headers=_NO_STORE_PIN, content={"nama": nama})
+
+
+@app.put("/api/v1/profil-admin")
+async def simpan_profil_admin(request: Request, user=Depends(require_super_admin_auth0)):
+    """Nama tampilan Super Admin; tampil di chip dan di teks ke faskes ("Super Admin {nama}"). Riwayat mencatat nama lama dan baru."""
+    request.state.audit_paksa = True
+    nama = (await _isian_json(request)).get("nama")
+    nama = " ".join(nama.split()) if isinstance(nama, str) else ""
+    if not 3 <= len(nama) <= 60:
+        raise HTTPException(status_code=400, detail="Nama tampilan perlu 3–60 karakter.", headers=_NO_STORE_PIN)
+    if "@" in nama:
+        raise HTTPException(status_code=400, detail="Jangan pakai alamat email sebagai nama tampilan.", headers=_NO_STORE_PIN)
+    if not _RE_NAMA_TAMPILAN.fullmatch(nama):
+        raise HTTPException(status_code=400, detail="Nama tampilan hanya boleh berisi huruf, angka, spasi, dan tanda . , ' ( ) -",
+                            headers=_NO_STORE_PIN)
+    try:
+        lama = await profil_fkrtl.simpan_nama_admin(str(user.get("sub", "")), nama)
+    except Exception as exc:
+        _galat_profil(exc)
+    request.state.audit_detail = f"nama tampilan: {lama or '(nama akun login)'} -> {nama}"
+    return JSONResponse(headers=_NO_STORE_PIN, content={"nama": nama})
 
 
 @app.get("/api/v1/profil-rs")
@@ -1228,7 +1274,7 @@ async def admin_ganti_email_fkrtl(kode: str, request: Request, user=Depends(requ
     request.state.audit_paksa = True
     email = _email_isian((await _isian_json(request)).get("email"), wajib=True)
     _wajib_smtp()
-    oleh = await run_in_threadpool(_oleh_super_admin, user)
+    oleh = await _oleh_super_admin(user)
     try:
         token = await profil_fkrtl.minta_ganti_email(kode, email, oleh, wajib_pin=False)
     except Exception as exc:
@@ -1289,7 +1335,7 @@ async def reset_sandi_pengguna_fkrtl(user_id: str, request: Request, user=Depend
     try:  # sandi sudah diatur ulang; pemberitahuan tidak boleh menggagalkan respons yang memuat sandi awal
         kode = str((akun.get("app_metadata") or {}).get("kode_ppk") or "").strip().upper()
         if _RE_SKD_KODE.fullmatch(kode):
-            await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", await run_in_threadpool(_oleh_untuk_akun, user, akun))
+            await profil_fkrtl.catat_notifikasi(kode, "sandi_diatur_ulang", await _oleh_untuk_akun(user, akun))
     except Exception as exc:
         request.state.audit_detail = "notifikasi_gagal"  # terlihat di Riwayat Aktivitas
         logger.error("Pemberitahuan atur ulang sandi gagal: %s", type(exc).__name__)
@@ -1339,7 +1385,7 @@ async def tautan_sandi_faskes(user_id: str, request: Request, user=Depends(requi
         raise HTTPException(status_code=503, detail="Tautan setel sandi belum bisa dikirim. Coba lagi nanti.")
     request.state.audit_detail = kode
     try:  # email sudah terkirim; pemberitahuan yang gagal tidak membatalkannya
-        await profil_fkrtl.catat_notifikasi(kode, "sandi_tautan_dikirim", await run_in_threadpool(_oleh_untuk_akun, user, akun))
+        await profil_fkrtl.catat_notifikasi(kode, "sandi_tautan_dikirim", await _oleh_untuk_akun(user, akun))
     except Exception as exc:
         request.state.audit_detail = "notifikasi_gagal"
         logger.error("Pemberitahuan tautan setel sandi gagal: %s", type(exc).__name__)
@@ -4456,7 +4502,7 @@ async def ssbi_integrasikan(request: Request, user=Depends(require_admin)):
         "bulan": ",".join(r["bulan"]), "sha256": sha,
         "nama_berkas": _ssbi_nama_berkas(request),
         "diunggah_pada": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00"),
-        "diunggah_oleh": await run_in_threadpool(_ssbi_nama_admin, user),
+        "diunggah_oleh": await _nama_admin(user),
     }
     isi = await run_in_threadpool(ssbi_jadwal_service.ke_gzip, hasil.baris)
     async with _ssbi_kunci() as dapat:
@@ -4665,7 +4711,7 @@ async def surat_kontrol_integrasikan(request: Request, bulan: str = "", user=Dep
 
     bulan, hasil = await _sk_terima(request, bulan)
     meta = {"diunggah_pada": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00"),
-            "diunggah_oleh": await run_in_threadpool(_ssbi_nama_admin, user)}
+            "diunggah_oleh": await _nama_admin(user)}
     async with _sk_kunci() as dapat:
         if not dapat:
             raise HTTPException(status_code=409, detail="Admin lain sedang mengintegrasikan data. Coba lagi setelah selesai.", headers=_NO_STORE)
@@ -4886,7 +4932,7 @@ async def surat_kontrol_detail_integrasikan(request: Request, user=Depends(requi
 
     hasil = await _skd_terima(request)
     meta = {"diunggah_pada": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00"),
-            "diunggah_oleh": await run_in_threadpool(_ssbi_nama_admin, user)}
+            "diunggah_oleh": await _nama_admin(user)}
     async with _ssbi_kunci(_SKD_KUNCI) as dapat:
         if not dapat:
             raise HTTPException(status_code=409, detail="Admin lain sedang mengintegrasikan data. Coba lagi setelah selesai.", headers=_NO_STORE)

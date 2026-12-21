@@ -141,7 +141,16 @@ export const InsightTracerDashboard: React.FC = () => {
   const sectionsBoleh = saringBagianMenu(sections, user?.role, mode);
   const itemAkun = sectionsBoleh.find(b => b.label === 'Akun')?.items ?? [];
   const { effectiveTheme, setTheme } = useThemeStore();
-  const nama = namaTampilan(user);
+  // Super Admin (mode lama): nama tampilan dari Profil saya menggantikan nama akun login di chip.
+  const superAdminAuth0 = user?.role === 'Super Admin' && mode !== 'bff';
+  const kunciProfilAdmin = ['profil-admin', user?.id];
+  const profilAdmin = useQuery<{ nama: string | null }, Error>({
+    queryKey: kunciProfilAdmin,
+    queryFn: async ({ signal }) => (await apiClient.get('/api/v1/profil-admin', { signal, timeout: 20000 })).data,
+    enabled: superAdminAuth0, staleTime: Infinity, retry: 1, refetchOnWindowFocus: false,
+  });
+  const namaAkun = namaTampilan(user);
+  const nama = profilAdmin.data?.nama || namaAkun;
   const peran = peranTampilan(user?.role);
   const [activeMenu, setActiveMenu] = useState(getMenuFromCurrentPath);
   // Kunci sama dengan halaman Profil faskes; galat sengaja diam (kartu pengingat saja yang tidak tampil).
@@ -264,7 +273,8 @@ export const InsightTracerDashboard: React.FC = () => {
         <IconButton aria-label="Cari menu" onClick={() => setSearchOpen(true)} sx={{ display: { sm: 'none' } }}><IconSearch size={20} /></IconButton>
         <IconButton aria-label={effectiveTheme === 'dark' ? 'Aktifkan tema terang' : 'Aktifkan tema gelap'} onClick={gantiTema} className="sapa-ikon-tukar" sx={{ color: 'secondary.main', bgcolor: 'secondary.light', borderRadius: 2 }}>{effectiveTheme === 'dark' ? <IconSun size={20} /> : <IconMoon size={20} />}</IconButton>
         <MenuAkun nama={nama} email={user?.email ?? ''} peran={peran} namaFaskes={profilRs.data?.faskes.nama_ppk} item={itemAkun} jumlahPemberitahuan={jumlahPemberitahuan}
-          href={key => MENU_TO_ROUTE[key]} onPilih={handleMenuSelect} onKeluar={() => setShowLogoutModal(true)} />
+          href={key => MENU_TO_ROUTE[key]} onPilih={handleMenuSelect}
+          profilSaya={superAdminAuth0 && profilAdmin.isSuccess ? { kunci: kunciProfilAdmin, namaTersimpan: profilAdmin.data.nama, namaAkun } : undefined} onKeluar={() => setShowLogoutModal(true)} />
       </Toolbar>
     </AppBar>
     {desktop ? navigation : <Drawer variant="temporary" open={mobileMenuOpen} onClose={() => setMobileMenuOpen(false)} slotProps={{ paper: { sx: { width: 'min(264px, 100vw)', border: 0, bgcolor: 'transparent', backgroundImage: 'none', boxShadow: 'none' } } }}>{navigation}</Drawer>}

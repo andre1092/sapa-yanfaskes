@@ -1,6 +1,7 @@
-import { useId, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { IconLogout } from '@tabler/icons-react';
-import { Avatar, Badge, Box, ButtonBase, Chip, Divider, Menu, MenuItem, Typography } from '@mui/material';
+import { Avatar, Badge, Box, ButtonBase, Chip, Divider, Menu, MenuItem, Snackbar, Typography } from '@mui/material';
+import { DialogProfilSaya } from './DialogProfilSaya';
 
 // Menu akun di chip nama kanan atas (revisi 21 Des): berisi identitas, menu bagian Akun, dan Keluar. Keluar hanya ada
 // di sini, jadi chip (di HP: avatar) selalu tampil di header.
@@ -12,6 +13,9 @@ type Props = {
   href: (kunci: string) => string;
   onPilih: (kunci: string) => void;
   onKeluar: () => void;
+  /** Super Admin: item Profil saya membuka dialog nama tampilan. */
+  onProfilSaya?: () => void;
+  profilSaya?: { kunci: unknown[]; namaTersimpan: string | null; namaAkun: string };
 };
 
 const tersembunyi = { position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' } as const;
@@ -27,7 +31,7 @@ function KepalaAkun({ nama, email, peran, namaFaskes }: Pick<Props, 'nama' | 'em
 }
 KepalaAkun.muiSkipListHighlight = true;
 
-export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar, ...identitas }: Props) {
+export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar, onProfilSaya, ...identitas }: Props) {
   const pilih = (kunci: string) => (event: MouseEvent) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault(); onPilih(kunci);
@@ -39,7 +43,8 @@ export function IsiMenuAkun({ item, jumlahPemberitahuan, href, onPilih, onKeluar
       <Box component="span" sx={{ flexGrow: 1 }}>{label}</Box>
       {kunci === 'Profil faskes' && jumlahPemberitahuan > 0 && <Chip size="small" color="error" label={<><span aria-hidden="true">{jumlahPemberitahuan}</span><Box component="span" sx={tersembunyi}>{jumlahPemberitahuan} pemberitahuan keamanan</Box></>} />}
     </MenuItem>),
-    ...(item.length ? [<Divider key="pisah-2" />] : []),
+    ...(onProfilSaya ? [<MenuItem key="profil-saya" onClick={onProfilSaya} sx={{ minHeight: { xs: 48, sm: 44 } }}>Profil saya</MenuItem>] : []),
+    ...(item.length || onProfilSaya ? [<Divider key="pisah-2" />] : []),
     <MenuItem key="keluar" onClick={onKeluar} sx={{ minHeight: { xs: 48, sm: 44 }, gap: 1.5, color: 'error.main' }}><IconLogout size={20} aria-hidden="true" />Keluar</MenuItem>,
   ];
 }
@@ -50,8 +55,12 @@ export function MenuAkun(props: Props) {
   const tutup = () => setJangkar(null);
   const bukaDenganPanah = (event: KeyboardEvent<HTMLElement>) => { if (event.key === 'ArrowDown') { event.preventDefault(); setJangkar(event.currentTarget); } };
   const tutupLalu = (aksi: () => void) => () => { tutup(); aksi(); };
+  const chip = useRef<HTMLButtonElement>(null);
+  const [dialogBuka, setDialogBuka] = useState(false);
+  const [disimpan, setDisimpan] = useState(false);
+  const { profilSaya } = props;
   return <>
-    <ButtonBase aria-haspopup="menu" aria-expanded={Boolean(jangkar)} aria-controls={jangkar ? idMenu : undefined} aria-label={`Menu akun ${props.nama}${props.jumlahPemberitahuan > 0 ? ', ada pemberitahuan keamanan' : ''}`}
+    <ButtonBase ref={chip} aria-haspopup="menu" aria-expanded={Boolean(jangkar)} aria-controls={jangkar ? idMenu : undefined} aria-label={`Menu akun ${props.nama}${props.jumlahPemberitahuan > 0 ? ', ada pemberitahuan keamanan' : ''}`}
       onClick={event => setJangkar(event.currentTarget)} onKeyDown={bukaDenganPanah}
       sx={{ display: 'flex', alignItems: 'center', gap: 1.5, minHeight: 44, bgcolor: 'background.default', borderRadius: 6, py: 0.5, pl: 0.5, pr: { xs: 0.5, sm: 2 }, textAlign: 'left', '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
       <Badge variant="dot" color="error" overlap="circular" invisible={props.jumlahPemberitahuan === 0}>
@@ -61,7 +70,11 @@ export function MenuAkun(props: Props) {
     </ButtonBase>
     <Menu id={idMenu} anchorEl={jangkar} open={Boolean(jangkar)} onClose={tutup}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }} transformOrigin={{ vertical: 'top', horizontal: 'right' }} slotProps={{ paper: { sx: { minWidth: 240 } } }}>
-      {IsiMenuAkun({ ...props, onPilih: kunci => { tutup(); props.onPilih(kunci); }, onKeluar: tutupLalu(props.onKeluar) })}
+      {IsiMenuAkun({ ...props, onPilih: kunci => { tutup(); props.onPilih(kunci); }, onKeluar: tutupLalu(props.onKeluar),
+        onProfilSaya: profilSaya && tutupLalu(() => setDialogBuka(true)) })}
     </Menu>
+    {profilSaya && <DialogProfilSaya open={dialogBuka} {...profilSaya} email={props.email} peran={props.peran} onClose={() => setDialogBuka(false)}
+      onExited={tersimpan => { chip.current?.focus(); setDisimpan(tersimpan); }} />}
+    <Snackbar open={disimpan} autoHideDuration={4000} onClose={() => setDisimpan(false)} message="Profil disimpan." anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
   </>;
 }

@@ -18,3 +18,10 @@ const LABEL_PERAN: Record<string, string> = {
 export function peranTampilan(role: string | null | undefined): string {
   return LABEL_PERAN[role || ''] || role || 'Pengguna';
 }
+
+/** Sama dengan pemeriksaan PUT /api/v1/profil-admin; server tetap memeriksa ulang (termasuk karakter yang boleh). */
+export function periksaNamaTampilan(nama: string): string | null {
+  if (nama.length < 3 || nama.length > 60) return 'Nama tampilan perlu 3–60 karakter.';
+  if (nama.includes('@')) return 'Jangan pakai alamat email sebagai nama tampilan.';
+  return null;
+}

@@ -27,10 +27,11 @@ test('menu akun: jumlah pemberitahuan keamanan tampil di item Profil faskes deng
   assert.doesNotMatch(isi({ item: [['Profil faskes', 'Profil faskes']] }), /pemberitahuan keamanan/);
 });
 
-test('menu akun Super Admin: identitas dan Keluar saja', () => {
-  const html = isi({ nama: 'Admin Uji', peran: 'Super Admin' });
-  assert.deepEqual(itemMenu(html), ['Keluar']);
+test('menu akun Super Admin: Profil saya dan Keluar; tanpa profil tersimpan hanya Keluar', () => {
+  const html = isi({ nama: 'Admin Uji', peran: 'Super Admin', onProfilSaya() {} });
+  assert.deepEqual(itemMenu(html), ['Profil saya', 'Keluar']);
   assert.doesNotMatch(html, /Profil faskes/);
+  assert.deepEqual(itemMenu(isi({ nama: 'Admin Uji', peran: 'Super Admin' })), ['Keluar']);
 });
 
 test('chip nama adalah tombol pembuka menu, dengan titik penanda bila ada pemberitahuan', () => {
@@ -39,4 +40,30 @@ test('chip nama adalah tombol pembuka menu, dengan titik penanda bila ada pember
   for (const atribut of ['aria-haspopup="menu"', 'aria-expanded="false"', 'aria-label="Menu akun test"']) assert.ok(t.includes(atribut), atribut);
   // Penanda masuk ke aria-label; teks anak tombol tidak dibaca karena aria-label menimpanya.
   assert.ok(tombol({ jumlahPemberitahuan: 1 }).includes('aria-label="Menu akun test, ada pemberitahuan keamanan"'));
+});
+
+const { DialogProfilSaya } = await muat('components/DialogProfilSaya.tsx');
+const { periksaNamaTampilan } = await muat('lib/namaTampilan.ts');
+
+test('nama tampilan: 3–60 karakter dan bukan alamat email, sama dengan pemeriksaan server', () => {
+  assert.equal(periksaNamaTampilan('Ab'), 'Nama tampilan perlu 3–60 karakter.');
+  assert.equal(periksaNamaTampilan('A'.repeat(61)), 'Nama tampilan perlu 3–60 karakter.');
+  assert.equal(periksaNamaTampilan('admin@contoh.invalid'), 'Jangan pakai alamat email sebagai nama tampilan.');
+  assert.equal(periksaNamaTampilan('Andi Admin'), null);
+});
+
+test('dialog Profil saya: nama tampilan bisa diubah, email dan peran hanya dibaca', async () => {
+  const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query');
+  const { ThemeProvider, createTheme } = await import('@mui/material/styles');
+  // Tanpa portal supaya isi dialog ikut dirender di server.
+  const tema = createTheme({ components: { MuiDialog: { defaultProps: { disablePortal: true } } } });
+  const dialog = namaTersimpan => bersih(renderToString(h(ThemeProvider, { theme: tema }, h(QueryClientProvider, { client: new QueryClient() },
+    h(DialogProfilSaya, { open: true, kunci: ['profil-admin', 'u1'], namaTersimpan, namaAkun: 'Admin Uji', email: 'admin@contoh.invalid', peran: 'Super Admin', onClose() {}, onExited() {} })))));
+  const awal = dialog(null);
+  for (const teks of ['Profil saya', 'Nama tampilan', 'value="Admin Uji"', 'Saat ini memakai nama dari akun login.', 'admin@contoh.invalid', 'Super Admin',
+    'Email dan peran diatur lewat akun login.']) assert.ok(awal.includes(teks), teks);
+  assert.equal((awal.match(/<input\b/g) ?? []).length, 1, 'hanya nama tampilan yang bisa diisi');
+  const tersimpan = dialog('Andi Admin');
+  assert.ok(tersimpan.includes('value="Andi Admin"'));
+  assert.ok(!tersimpan.includes('Saat ini memakai nama dari akun login.'));
 });
