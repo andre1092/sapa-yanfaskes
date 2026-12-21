@@ -119,6 +119,12 @@ CREATE TABLE IF NOT EXISTS kuota_lihat_pin (
     jumlah INTEGER NOT NULL,
     PRIMARY KEY (aktor, jam)
 );
+-- Nama tampilan Super Admin (Profil saya), per sub akun login; bila kosong, nama dari akun login dipakai.
+CREATE TABLE IF NOT EXISTS profil_admin (
+    sub TEXT PRIMARY KEY,
+    nama TEXT NOT NULL,
+    diubah_pada TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 """
 
 _skema_siap = False
@@ -579,6 +585,23 @@ async def ambil_profil(kode: str) -> dict:
     hasil = await _db(kerja, baca=True)
     hasil["lengkap"] = lengkap(hasil)
     return hasil
+
+
+async def nama_admin(sub: str):
+    """Nama tampilan Super Admin yang tersimpan, atau None."""
+    return await _db(lambda conn: conn.fetchval("SELECT nama FROM profil_admin WHERE sub = $1", sub), baca=True)
+
+
+async def simpan_nama_admin(sub: str, nama: str):
+    """Menyimpan nama tampilan; mengembalikan nama sebelumnya (None bila belum pernah diisi) untuk riwayat."""
+    async def kerja(conn):
+        async with conn.transaction():
+            lama = await conn.fetchval("SELECT nama FROM profil_admin WHERE sub = $1 FOR UPDATE", sub)
+            await conn.execute("INSERT INTO profil_admin (sub, nama) VALUES ($1, $2) ON CONFLICT (sub) "
+                               "DO UPDATE SET nama = EXCLUDED.nama, diubah_pada = now()", sub, nama)
+            return lama
+
+    return await _db(kerja)
 
 
 async def ringkasan_profil() -> dict:

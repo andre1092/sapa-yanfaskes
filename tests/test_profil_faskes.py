@@ -307,3 +307,11 @@ def test_petugas_boleh_minta_baru_setelah_permintaan_super_admin_kedaluwarsa(db)
     _jalan(pf.minta_ganti_email(KODE, "petugas@rs.test", "Petugas A", PIN))
     permintaan = _jalan(pf.ambil_profil(KODE))["permintaan_email"]
     assert permintaan["email_baru"] == "petugas@rs.test" and permintaan["oleh_super_admin"] is False
+
+
+def test_nama_tampilan_super_admin_per_akun_dengan_nama_lama(db):
+    assert _jalan(pf.nama_admin("auth0|ceo")) is None
+    assert _jalan(pf.simpan_nama_admin("auth0|ceo", "Andi")) is None
+    assert _jalan(pf.simpan_nama_admin("auth0|ceo", "Andi Admin")) == "Andi"
+    assert _jalan(pf.nama_admin("auth0|ceo")) == "Andi Admin"
+    assert _jalan(pf.nama_admin("auth0|lain")) is None
