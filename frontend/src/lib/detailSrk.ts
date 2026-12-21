@@ -106,6 +106,8 @@ export async function bersihkanDetailBerkas(berkas: Blob, minimum: string): Prom
       return;
     }
     if (r.length !== kepala.length) { galat = `Jumlah kolom di baris ${nomor} tidak sama dengan baris judul. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return; }
+    // Kutip nyasar melebur beberapa baris menjadi satu; dicek sebelum ada baris yang dilewati supaya tidak hilang diam-diam.
+    if (mentah.some(x => /[\r\n]/.test(x))) { galat = `Tanda kutip di baris ${nomor} tidak berpasangan, sehingga beberapa baris terbaca sebagai satu. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return; }
     const tglSep = r[posisi['Day, Month, Year of Tgl SEP']], bulan = bulanSep(tglSep);
     if (bulan >= minimum) dilihat.add(bulan);
     if (r[posisi['Status Surat Kontrol']] === LEBIH_KECIL) { lewat.lebihKecil++; return; }

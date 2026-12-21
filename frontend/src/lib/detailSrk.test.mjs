@@ -146,10 +146,10 @@ test('berkas yang semua barisnya dilewati bukan galat, dan gabungan menjumlahkan
   assert.deepEqual(g.bulan, ['2026-11']);
 });
 
-test('kutip ganda, sel berisi baris baru, dan CRLF tetap benar walau berkas terpotong di mana pun', async () => {
-  const isi = Buffer.from(`${KEPALA}\r\n${BARIS.replace('MELATI LUMAJANG, RSUD', 'RS ""É""\r\nMAWAR')}\r\n${BARIS}`, 'utf8');
+test('kutip ganda, huruf multibita, dan CRLF tetap benar walau berkas terpotong di mana pun', async () => {
+  const isi = Buffer.from(`${KEPALA}\r\n${BARIS.replace('MELATI LUMAJANG, RSUD', 'RS ""É"", MAWAR')}\r\n${BARIS}`, 'utf8');
   const utuh = await bersihkan(isi);
-  assert.equal(utuh.baris, 2); assert.ok(utuh.csv.includes('"RS ""É""\r\nMAWAR"'));
+  assert.equal(utuh.baris, 2); assert.ok(utuh.csv.includes('"RS ""É"", MAWAR"'));
   for (let i = 1; i < isi.length; i++) {
     const potong = new Blob([isi]);
     potong.stream = () => new ReadableStream({ start(c) { c.enqueue(new Uint8Array(isi.subarray(0, i))); c.enqueue(new Uint8Array(isi.subarray(i))); c.close(); } });
@@ -161,6 +161,18 @@ test('teks baris yang dilewati hanya menyebut yang ada', () => {
   assert.equal(s.teksLewat({ lebihKecil: 741089, bulanLama: 1751 }), 'Dilewati: 741.089 baris < SEP dan 1.751 baris di luar 3 bulan terakhir.');
   assert.equal(s.teksLewat({ lebihKecil: 2, bulanLama: 0 }), 'Dilewati: 2 baris < SEP.');
   assert.equal(s.teksLewat({ lebihKecil: 0, bulanLama: 0 }), '');
+});
+
+test('kutip nyasar yang menelan baris sah ditolak, juga bila baris gabungannya akan dilewati', async () => {
+  const tab = b => b.replace('"MELATI LUMAJANG, RSUD"', 'RSD Mawar').replaceAll('"November 3, 2026"', 'November 3, 2026').replace(/,(?! 2026)/g, '\t');
+  const kepala = KEPALA.replace(/"([^"]*)"/g, (_, t) => t.replaceAll(',', ';')).replaceAll(',', '\t').replaceAll(';', ',');
+  const sah = tab(BARIS), lama = sah.replaceAll('November', 'August'), kecil = sah.replace('Sama Dengan', 'Lebih Kecil');
+  const uji = (awal, akhir) => bersihkan([kepala, sah, awal, sah, sah, akhir, ''].join('\r\n'));
+  assert.equal((await uji(lama, lama)).baris, 3);
+  for (const [baris, cari] of [[lama, 'RSD Mawar'], [kecil, 'RSD Mawar'], [sah, '1330R0021125K000222'], [lama, 'Tanggal SEP']]) {
+    const h = await uji(baris.replace(cari, `"${cari}`), baris.replace(cari, `${cari}"`));
+    assert.match(h.galat ?? '', /baris 3/, cari); assert.equal(h.baris, 0); assert.ok(!h.galat.includes('Mawar'));
+  }
 });
 
 test('bulan tanpa baris tersimpan dan bulan yang jauh lebih sedikit dijelaskan', () => {
