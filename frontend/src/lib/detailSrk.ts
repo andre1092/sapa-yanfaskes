@@ -1,6 +1,8 @@
 // Download Detail SRK versi 1 (syarat Clara 2026-11-19): Nomor SEP dan Nomor Surat Kontrol dibuang DI BROWSER.
 // Kode PPK diambil dari 8 karakter awal Nomor SEP; yang dikirim ke server hanya 7 kolom tanpa nomor.
 
+import { angka, labelBulan } from './suratKontrol';
+
 const SUMBER = ['Jenis Pelayanan', 'Kode Poli Tujuan SEP', 'Day, Month, Year of Tgl SEP', 'Day, Month, Year of Tgl Terbit Kontrol',
   'Nama Faskes', 'Nomor SEP', 'Nomor Surat Kontrol', 'Status Surat Kontrol'] as const;
 const KIRIM = ['kode_ppk', 'Jenis Pelayanan', 'Kode Poli Tujuan SEP', 'Day, Month, Year of Tgl SEP', 'Day, Month, Year of Tgl Terbit Kontrol',
@@ -35,60 +37,101 @@ export const miripNomor = (nilai: string) => RE_NOMOR_DI_SEL.test(normalkanSel(n
 export const bulanTersimpan = (data: { bulan?: { bulan: string }[] } | null | undefined, bulan: string) =>
   Array.isArray(data?.bulan) && data.bulan.some(b => b?.bulan === bulan);
 
-/** SSBI "Download > Data" memberi UTF-16 LE ber-BOM; selain itu dibaca UTF-8. TextDecoder membuang BOM. */
-export function bacaTeksBerkas(isi: ArrayBuffer): string {
-  const b = new Uint8Array(isi, 0, Math.min(2, isi.byteLength));
-  const kode = b[0] === 0xff && b[1] === 0xfe ? 'utf-16le' : b[0] === 0xfe && b[1] === 0xff ? 'utf-16be' : 'utf-8';
-  return new TextDecoder(kode).decode(isi);
-}
-
-/** Pembaca CSV RFC 4180 sederhana (kutip ganda, koma atau tab, CRLF/LF). */
-function bacaCsv(teks: string, pemisah: string): string[][] {
-  const baris: string[][] = [];
-  let sel = '', kini: string[] = [], kutip = false;
-  for (let i = 0; i < teks.length; i++) {
-    const c = teks[i];
-    if (kutip) {
-      if (c === '"' && teks[i + 1] === '"') { sel += '"'; i++; } else if (c === '"') kutip = false; else sel += c;
-    } else if (c === '"') kutip = true;
-    else if (c === pemisah) { kini.push(sel); sel = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && teks[i + 1] === '\n') i++;
-      kini.push(sel); baris.push(kini); kini = []; sel = '';
-    } else sel += c;
-  }
-  if (sel || kini.length) { kini.push(sel); baris.push(kini); }
-  return baris.filter(b => b.some(x => x.trim()));
+/** Pembaca CSV RFC 4180 sederhana (kutip ganda, CRLF/LF) yang menerima teks sepotong-sepotong; baris kosong dilewati. */
+function pembacaCsv(pemisah: string, padaBaris: (baris: string[]) => void) {
+  let sel = '', kini: string[] = [], kutip = false, baruTutup = false;
+  const akhiri = () => {
+    kini.push(sel); sel = '';
+    if (kini.some(x => x.trim())) padaBaris(kini);
+    kini = [];
+  };
+  return {
+    tulis(teks: string) {
+      for (const c of teks) {
+        if (kutip) { if (c === '"') { kutip = false; baruTutup = true; } else sel += c; continue; }
+        if (c === '"') { if (baruTutup) sel += '"'; kutip = true; }  // "" di dalam kutip = satu tanda kutip
+        else if (c === pemisah) { kini.push(sel); sel = ''; }
+        else if (c === '\n' || c === '\r') akhiri();
+        else sel += c;
+        baruTutup = false;
+      }
+    },
+    tutup: akhiri,
+  };
 }
 
 const kutipCsv = (v: string) => (/[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
 
-export type HasilBersih = { csv: string; baris: number; galat: string | null };
+/** Baris yang tidak disimpan SAPA: status < SEP, dan bulan sebelum 3 bulan terakhir. */
+export type Lewat = { lebihKecil: number; bulanLama: number };
+/** `bulan`: bulan Tgl SEP dalam 3 bulan terakhir yang ada di berkas, termasuk yang semua barisnya dilewati. */
+export type HasilBersih = { csv: string; baris: number; bulan: string[]; lewat: Lewat; galat: string | null };
 
-export function bersihkanDetailCsv(teks: string): HasilBersih {
-  const bersih = teks.replace(/^\uFEFF/, '');
+const LEBIH_KECIL = 'Tanggal Terbit Kontrol Lebih Kecil Tanggal SEP';
+const BULAN_EN = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "November 3, 2026" -> "2026-11"; kosong bila tidak terbaca (server yang menolaknya). */
+function bulanSep(tanggal: string): string {
+  const m = /^([A-Z][a-z]+) [0-9]{1,2}, ([0-9]{4})$/.exec(tanggal);
+  const b = m ? BULAN_EN.indexOf(m[1]) + 1 : 0;
+  return b ? `${m![2]}-${String(b).padStart(2, '0')}` : '';
+}
+
+/** Bulan tertua yang disimpan (WIB): bulan berjalan dan dua sebelumnya, sama dengan RETENSI_BULAN di server. */
+export function bulanMinimum(kini: Date): string {
+  const [t, b] = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' }).format(kini).split('-').map(Number);
+  return new Date(Date.UTC(t, b - 3, 1)).toISOString().slice(0, 7);
+}
+
+/**
+ * Berkas dibaca bertahap, jadi ukurannya tidak dibatasi (perintah CEO 2026-12-21). Baris yang tidak disimpan SAPA dilewati di sini.
+ * SSBI "Download > Data" memberi UTF-16 ber-BOM; selain itu dibaca UTF-8. TextDecoder membuang BOM.
+ */
+export async function bersihkanDetailBerkas(berkas: Blob, minimum: string): Promise<HasilBersih> {
+  const awal = new Uint8Array(await berkas.slice(0, 4096).arrayBuffer());
+  const kode = awal[0] === 0xff && awal[1] === 0xfe ? 'utf-16le' : awal[0] === 0xfe && awal[1] === 0xff ? 'utf-16be' : 'utf-8';
   // Judul SSBI memuat koma ("Day, Month, Year of ..."), jadi tab di baris judul berarti berkas TSV.
-  const rows = bacaCsv(bersih, /^[^\r\n]*\t/.test(bersih) ? '\t' : ',');
-  if (!rows.length) return { csv: '', baris: 0, galat: 'Berkas tidak berisi baris data.' };
-  const kepala = rows[0].map(h => h.trim());
-  const posisi = Object.fromEntries(SUMBER.map(n => [n, kepala.indexOf(n)])) as Record<(typeof SUMBER)[number], number>;
-  if (SUMBER.some(n => posisi[n] < 0)) return { csv: '', baris: 0, galat: 'Kolom berkas tidak sesuai view SSBI Surat Kontrol = SEP. Unduh ulang berkas CSV dari SSBI.' };
+  const pemisah = /^[^\r\n]*\t/.test(new TextDecoder(kode).decode(awal)) ? '\t' : ',';
   const keluar = [KIRIM.map(kutipCsv).join(',')];
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i].map(x => x.trim());
-    if (r.length !== kepala.length) return { csv: '', baris: 0, galat: `Jumlah kolom di baris ${i + 1} tidak sama dengan baris judul. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.` };
-    const sep = r[posisi['Nomor SEP']] ?? '';
-    if (!RE_NOMOR.test(sep)) return { csv: '', baris: 0, galat: `Nomor SEP di baris ${i + 1} tidak sesuai pola. Unduh ulang berkas dari SSBI.` };
-    const nilai = [sep.slice(0, 8), r[posisi['Jenis Pelayanan']], r[posisi['Kode Poli Tujuan SEP']], r[posisi['Day, Month, Year of Tgl SEP']],
+  const lewat: Lewat = { lebihKecil: 0, bulanLama: 0 }, dilihat = new Set<string>();
+  let kepala: string[] | null = null, posisi = {} as Record<(typeof SUMBER)[number], number>, nomor = 0, galat: string | null = null;
+  const csv = pembacaCsv(pemisah, mentah => {
+    if (galat) return;
+    nomor++;
+    const r = mentah.map(x => x.trim());
+    if (!kepala) {
+      kepala = r;
+      posisi = Object.fromEntries(SUMBER.map(n => [n, r.indexOf(n)])) as typeof posisi;
+      if (SUMBER.some(n => posisi[n] < 0)) galat = 'Kolom berkas tidak sesuai view SSBI Surat Kontrol = SEP. Unduh ulang berkas CSV dari SSBI.';
+      return;
+    }
+    if (r.length !== kepala.length) { galat = `Jumlah kolom di baris ${nomor} tidak sama dengan baris judul. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return; }
+    // Kutip nyasar melebur beberapa baris menjadi satu; dicek sebelum ada baris yang dilewati supaya tidak hilang diam-diam.
+    if (mentah.some(x => /[\r\n]/.test(x))) { galat = `Tanda kutip di baris ${nomor} tidak berpasangan, sehingga beberapa baris terbaca sebagai satu. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return; }
+    const tglSep = r[posisi['Day, Month, Year of Tgl SEP']], bulan = bulanSep(tglSep);
+    if (bulan >= minimum) dilihat.add(bulan);
+    if (r[posisi['Status Surat Kontrol']] === LEBIH_KECIL) { lewat.lebihKecil++; return; }
+    if (bulan && bulan < minimum) { lewat.bulanLama++; return; }
+    const sep = r[posisi['Nomor SEP']];
+    if (!RE_NOMOR.test(sep)) { galat = `Nomor SEP di baris ${nomor} tidak sesuai pola. Unduh ulang berkas dari SSBI.`; return; }
+    const nilai = [sep.slice(0, 8), r[posisi['Jenis Pelayanan']], r[posisi['Kode Poli Tujuan SEP']], tglSep,
       r[posisi['Day, Month, Year of Tgl Terbit Kontrol']], r[posisi['Nama Faskes']], r[posisi['Status Surat Kontrol']]];
     // Semua sel yang akan dikirim dicek pola nomor (nomor yang bergeser kolom tidak boleh sampai ke server).
-    if (nilai.slice(1).some(v => miripNomor(v ?? ''))) {
-      return { csv: '', baris: 0, galat: `Baris ${i + 1} memuat pola nomor SEP atau nomor surat kontrol di luar kolom nomor. Berkas tidak dikirim. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.` };
+    if (nilai.slice(1).some(miripNomor)) {
+      galat = `Baris ${nomor} memuat pola nomor SEP atau nomor surat kontrol di luar kolom nomor. Berkas tidak dikirim. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return;
     }
-    keluar.push(nilai.map(v => kutipCsv(v ?? '')).join(','));
+    keluar.push(nilai.map(kutipCsv).join(','));
+  });
+  const aliran = berkas.stream().getReader(), dekoder = new TextDecoder(kode);
+  while (!galat) {
+    const { done, value } = await aliran.read();
+    csv.tulis(dekoder.decode(value, { stream: !done }));
+    if (done) { csv.tutup(); break; }
   }
-  if (keluar.length === 1) return { csv: '', baris: 0, galat: 'Berkas tidak berisi baris data.' };
-  return { csv: `${keluar.join('\r\n')}\r\n`, baris: keluar.length - 1, galat: null };
+  if (galat) void aliran.cancel().catch(() => undefined);
+  else if (nomor < 2) galat = 'Berkas tidak berisi baris data.';
+  const bulan = [...dilihat];
+  return galat ? { csv: '', baris: 0, bulan, lewat, galat } : { csv: `${keluar.join('\r\n')}\r\n`, baris: keluar.length - 1, bulan, lewat, galat };
 }
 
 /** Keputusan CEO 2026-11-24 "RJ saja dulu": sheet SSBI hanya memuat Rawat Jalan, jadi detail RI belum ada. */
@@ -98,10 +141,28 @@ export function batasJenisDetail(jenis: string): { nonaktif: boolean; catatan: s
   return { nonaktif: false, catatan: null };
 }
 
+export function teksLewat({ lebihKecil, bulanLama }: Lewat): string {
+  const isi = [lebihKecil && `${angka(lebihKecil)} baris < SEP`, bulanLama && `${angka(bulanLama)} baris di luar 3 bulan terakhir`].filter(Boolean);
+  return isi.length ? `Dilewati: ${isi.join(' dan ')}.` : '';
+}
+
+/** Bulan yang tidak akan berubah, atau yang isinya jauh lebih sedikit daripada yang tersimpan (null = belum diketahui). */
+export function catatanBulan(bulan: string[], baris: Record<string, number>, tersimpan: Record<string, number> | null): { teks: string; waspada: boolean }[] {
+  return [...bulan].sort().flatMap(b => {
+    const n = baris[b] ?? 0, m = tersimpan?.[b] ?? 0;
+    if (!n) return [{ teks: `${labelBulan(b)}: tidak ada baris = SEP atau > SEP di berkas ini${
+      m ? ', jadi data yang tersimpan tidak berubah' : tersimpan ? '; belum ada data untuk bulan ini' : ''}.`, waspada: m > 0 }];
+    return n < m / 2 ? [{ teks: `Data ${labelBulan(b)} di berkas (${angka(n)} baris) jauh lebih sedikit daripada yang tersimpan (${angka(m)} baris). Pastikan semua berkas bulan itu sudah dipilih.`, waspada: true }] : [];
+  });
+}
+
 /** Beberapa berkas bersih (judul sama, KIRIM) menjadi satu kiriman: judul sekali, baris semua berkas berurutan. */
 export function gabungDetailCsv(daftar: HasilBersih[]): HasilBersih {
   const baris = daftar.flatMap(h => h.csv.split('\r\n').slice(1).filter(Boolean));
-  return { csv: `${[KIRIM.map(kutipCsv).join(','), ...baris].join('\r\n')}\r\n`, baris: baris.length, galat: null };
+  const jumlah = (k: keyof Lewat) => daftar.reduce((n, h) => n + h.lewat[k], 0);
+  return { csv: `${[KIRIM.map(kutipCsv).join(','), ...baris].join('\r\n')}\r\n`, baris: baris.length,
+    bulan: [...new Set(daftar.flatMap(h => h.bulan))],
+    lewat: { lebihKecil: jumlah('lebihKecil'), bulanLama: jumlah('bulanLama') }, galat: null };
 }
 
 /** kodeAkun terisi untuk Petugas RS (dari respons `rs`): unduhan detail tetap terkunci ke faskes sendiri. */

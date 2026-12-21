@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '../lib/apiClient';
 import { tanggalData } from '../lib/ssbiJadwal';
 import { angka, labelBulan } from '../lib/suratKontrol';
-import { bacaTeksBerkas, bersihkanDetailCsv, bulanTersimpan, gabungDetailCsv } from '../lib/detailSrk';
+import { bersihkanDetailBerkas, bulanMinimum, bulanTersimpan, catatanBulan, gabungDetailCsv, teksLewat } from '../lib/detailSrk';
 
 // Bagian "Detail Surat Kontrol" di Integrasi data (USUL-unduh-detail.md Kim; syarat Clara: nomor dibuang di browser).
 // CEO 2026-11-25: seret-lepas tanpa pilih bulan; bulan diambil server dari Tgl SEP, tiap bulan menimpa bulan yang sama.
@@ -36,7 +36,7 @@ export function UnggahDetailSuratKontrol() {
     retry: 1,
   });
   const [gz, setGz] = useState<Blob | null>(null);
-  const [hasil, setHasil] = useState<{ ringkasan: Ringkasan; ada: string[] } | null>(null);
+  const [hasil, setHasil] = useState<{ ringkasan: Ringkasan; ada: string[]; lewat: string; bulan: string[] } | null>(null);
   const [tahap, setTahap] = useState<'kosong' | 'memeriksa' | 'cocok' | 'galat' | 'mengirim' | 'berhasil'>('kosong');
   const [galat, setGalat] = useState('');
   const [seret, setSeret] = useState(false);
@@ -52,13 +52,15 @@ export function UnggahDetailSuratKontrol() {
         if (!/\.csv$/i.test(berkas.name)) {
           setGalat(`${berkas.name}: bukan berkas CSV. Unduh dari SSBI lewat Download > Data, lalu seret berkas CSV-nya ke sini.`); setTahap('galat'); return;
         }
-        const b = bersihkanDetailCsv(bacaTeksBerkas(await berkas.arrayBuffer()));
+        const b = await bersihkanDetailBerkas(berkas, bulanMinimum(new Date()));
         if (b.galat) { setGalat(daftar.length > 1 ? `${berkas.name}: ${b.galat}` : b.galat); setTahap('galat'); return; }
         bersih.push(b);
       }
-      const paket = await gzipTeks(gabungDetailCsv(bersih).csv);
+      const gabungan = gabungDetailCsv(bersih), lewat = teksLewat(gabungan.lewat);
+      if (!gabungan.baris) { setGalat(`Tidak ada baris = SEP atau > SEP dari 3 bulan terakhir di berkas ini. ${lewat}`); setTahap('galat'); return; }
+      const paket = await gzipTeks(gabungan.csv);
       const res = await kirim('periksa', paket);
-      setGz(paket); setHasil(res.data); setTahap('cocok');
+      setGz(paket); setHasil({ ...res.data, lewat, bulan: gabungan.bulan }); setTahap('cocok');
     } catch (e) {
       setGalat(e instanceof Error && e.message.startsWith('Browser') ? e.message : pesanGalat(e, 'Berkas belum bisa diperiksa. Coba lagi.'));
       setTahap('galat');
@@ -85,6 +87,8 @@ export function UnggahDetailSuratKontrol() {
   };
 
   const onDrop = (e: DragEvent<HTMLDivElement>) => { e.preventDefault(); setSeret(false); void pilih(Array.from(e.dataTransfer.files ?? [])); };
+  const catatan = r ? catatanBulan(hasil.bulan, Object.fromEntries(r.bulan.map(b => [b, r.per_bulan[b].baris])),
+    status.data ? Object.fromEntries(status.data.bulan.map(b => [b.bulan, b.baris])) : null) : [];
   const barisLama = (b: string) => status.data?.bulan.find(x => x.bulan === b)?.baris;
   return (
     <section aria-labelledby="skd-unggah" className="sk-unggah rounded-xl border border-[var(--border-color)] bg-[var(--surface)] p-5">
@@ -114,12 +118,13 @@ export function UnggahDetailSuratKontrol() {
           <input type="file" accept=".csv,text/csv" multiple className="sr-only" disabled={sibuk} aria-label="Pilih berkas detail surat kontrol"
             onChange={(e: ChangeEvent<HTMLInputElement>) => { void pilih(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
         </label>
-        <span className="text-xs text-[var(--text-muted)]">Boleh lebih dari satu berkas. Hanya data 3 bulan terakhir yang bisa diunggah. Unggah semua berkas satu bulan sekaligus, karena unggahan berikutnya mengganti seluruh bulan itu.</span>
+        <span className="text-xs text-[var(--text-muted)]">Boleh lebih dari satu berkas, ukuran berapa pun. Baris &lt; SEP dan bulan di luar 3 bulan terakhir dilewati otomatis.</span>
+        <span className="text-xs text-[var(--text-muted)]"><strong>Unggah semua berkas satu bulan sekaligus:</strong> unggahan baru mengganti seluruh data bulan itu.</span>
       </div>
       <details className="mt-3 text-sm">
         <summary className="cursor-pointer py-3 font-semibold text-[var(--text-main)]">Cara mengambil berkas dari SSBI</summary>
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-[var(--text-muted)]">
-          <li>Buka view SSBI 1310_YANFASKES_SRK_FKRTL → Surat Kontrol = SEP, lalu pilih bulan Tgl SEP yang ingin diperbarui (hanya 3 bulan terakhir). Satu berkas boleh berisi beberapa bulan.</li>
+          <li>Buka view SSBI 1310_YANFASKES_SRK_FKRTL → Surat Kontrol = SEP, lalu pilih bulan Tgl SEP yang ingin diperbarui. Satu berkas boleh berisi beberapa bulan.</li>
           <li>Pastikan filter Status memuat = SEP dan &gt; SEP. Saat ini sheet hanya berisi Rawat jalan.</li>
           <li>Di SSBI, klik Download di bilah alat, pilih Data, lalu klik Download di jendela yang terbuka. Seret berkas CSV hasilnya ke sini tanpa dibuka di Excel.</li>
         </ol>
@@ -128,9 +133,10 @@ export function UnggahDetailSuratKontrol() {
         {tahap === 'memeriksa' && <p role="status" className="text-[var(--text-muted)]">Membuang nomor dan memeriksa berkas…</p>}
         {tahap === 'galat' && <p role="alert" className="rounded-lg border border-[var(--danger)] p-3 text-[var(--danger)]">{galat}</p>}
         {r && tahap !== 'berhasil' && <div role="status" className="rounded-lg bg-[var(--surface-subtle)] p-3 text-[var(--text-main)]">
-          <p>Total {angka(r.baris)} baris, {angka(r.faskes)} faskes, {r.bulan.length} bulan.</p>
+          <p>Akan disimpan: {angka(r.baris)} baris, {angka(r.faskes)} faskes, {r.bulan.length} bulan.{hasil.lewat && ` ${hasil.lewat}`}</p>
           <ul className="mt-1 space-y-1">{r.bulan.map(b => { const v = r.per_bulan[b]; return <li key={b}><strong>{labelBulan(b)}:</strong> {angka(v.baris)} baris.
             Rawat jalan = SEP {angka(v.RJ.eq)} · &gt; SEP {angka(v.RJ.gt)}{v.RI.eq + v.RI.gt > 0 && <>; Rawat inap = SEP {angka(v.RI.eq)} · &gt; SEP {angka(v.RI.gt)}</>}.</li>; })}</ul>
+          {catatan.map(c => <p key={c.teks} className={c.waspada ? 'mt-2 rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] p-3' : 'mt-1'}>{c.teks}</p>)}
           {r.kode_tak_dikenal.length > 0 && <p className="mt-2 rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] p-3">
             <strong>Periksa sebelum Integrasikan:</strong> {r.kode_tak_dikenal.length} kode faskes belum ada di tabel padanan ({r.kode_tak_dikenal.join('; ')}). Nama faskes untuk kode ini tidak bisa dicek, jadi pastikan berkasnya benar. Minta tim teknis SAPA menambahkan kode ini ke tabel padanan.</p>}
           {hasil.ada.length > 0 && <p className="mt-2 rounded-lg border border-[var(--warning)] bg-[var(--warning-soft)] p-3">
