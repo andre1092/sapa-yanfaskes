@@ -243,7 +243,8 @@ def _baca_poli(raw, apa):
     if len(rows) < 3 or rows[0][0] or rows[1][0] or any(c != "Poli Tuju SEP" for c in rows[0][1:]):
         raise _tata_letak(apa)
     nama = rows[1][1:]
-    if not all(nama) or len(set(nama)) != len(nama) or len(nama) > BATAS_POLI:
+    # BI bisa memuat satu poli tanpa nama: disimpan kosong seperti di BI. Dua yang kosong tertolak sebagai nama ganda.
+    if len(set(nama)) != len(nama) or len(nama) > BATAS_POLI:
         raise _tata_letak(apa)
     _, per = _status_di_baris(rows[2:], "", apa)
     if any(len(v) != len(nama) for v in per.values()):

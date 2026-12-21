@@ -192,6 +192,24 @@ def test_poli_difference_is_reported_not_refused():
     assert r["jenis"]["RJ"]["selisih_poli"] == 7
 
 
+def _poli_ri(*nama, jumlah=("6", "1,494", "271")):
+    """Crosstab Poli rawat inap dengan nama kolom bebas; kolom pertama hanya berisi Surkon = SEP."""
+    return _berkas([["", *["Poli Tuju SEP"] * len(nama)], ["", *nama], [LT, "", "2", ""], [EQ, *jumlah[:2], ""],
+                    [GT, "", "", jumlah[2]]])
+
+
+def test_one_nameless_poli_from_bi_is_kept_nameless_and_counted():
+    hasil = sk.periksa_bulan("2026-11", ganti(sepuluh(), 8, _poli_ri("", "ANAK", "SARAF")))
+    assert hasil.data["RI"]["poli"][0] == {"nama": "", "lt": 0, "eq": 6, "gt": 0}
+    assert hasil.ringkasan["jenis"]["RI"]["poli"] == 3 and hasil.ringkasan["jenis"]["RI"]["selisih_poli"] == 0
+
+
+@pytest.mark.parametrize("nama", [("", "", "SARAF"), ("", " ", "SARAF"), ("ANAK", "ANAK", "SARAF")])
+def test_two_nameless_or_duplicate_poli_are_refused(nama):
+    with pytest.raises(sk.BerkasDitolak, match="Tata letak berkas Poli rawat inap tidak dikenali"):
+        sk.periksa_bulan("2026-11", ganti(sepuluh(), 8, _poli_ri(*nama)))
+
+
 def test_inpatient_larger_than_outpatient_is_warned():
     berkas = satu_jenis("RJ", angka={LT: {RS[0]: 10}}) + satu_jenis("RI")
     assert any("tertukar" in p for p in sk.periksa_bulan("2026-11", berkas).ringkasan["peringatan"])
