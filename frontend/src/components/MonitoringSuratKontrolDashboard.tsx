@@ -62,10 +62,14 @@ function Legenda({ daftar }: { daftar: Kunci[] }) {
   return <div className="sk-legenda" aria-hidden="true">{daftar.map(k => <span key={k}><i className={`sk-sw sk-sw-${k}`} />{k === 'gt' ? '⚠ ' : ''}{STATUS[k].label}</span>)}</div>;
 }
 
-function TabelStatus({ judul, kolom, baris, daftar }: { judul: string; kolom: string; baris: { label: string; j: Jumlah }[]; daftar: Kunci[] }) {
+/** Poli tanpa nama di BI: kosong di treemap, "–" di daftar dan tabel; sebutannya hanya untuk pembaca layar. */
+const TANPA_NAMA = 'Poli tanpa nama';
+const namaPoli = (nama: string) => nama || <><span aria-hidden="true">–</span><span className="sr-only">{TANPA_NAMA}</span></>;
+
+export function TabelStatus({ judul, kolom, baris, daftar }: { judul: string; kolom: string; baris: { label: string; j: Jumlah }[]; daftar: Kunci[] }) {
   return <div className="sk-tabel-gulir"><table className="sk-tabel"><caption className="sr-only">{judul}</caption>
     <thead><tr><th scope="col">{kolom}</th>{daftar.map(k => <th scope="col" key={k}>{STATUS[k].label}</th>)}<th scope="col">Total</th></tr></thead>
-    <tbody>{baris.map(b => <tr key={b.label}><th scope="row">{b.label}</th>{daftar.map(k => <td key={k}>{angka(b.j[k])}</td>)}<td>{angka(totalOf(b.j))}</td></tr>)}</tbody>
+    <tbody>{baris.map(b => <tr key={b.label}><th scope="row">{namaPoli(b.label)}</th>{daftar.map(k => <td key={k}>{angka(b.j[k])}</td>)}<td>{angka(totalOf(b.j))}</td></tr>)}</tbody>
   </table></div>;
 }
 
@@ -172,7 +176,7 @@ function Poli({ poli, status, hp, ket, daftar, penuh }: { poli: BarisPoli[]; sta
   const [tabel, setTabel] = useState(false);
   const urut = urutPoli(poli, status);
   const maks = Math.max(1, ...urut.map(totalOf));
-  const teks = (p: BarisPoli) => `${p.nama} · ${rincian(p, daftar)} · Total ${angka(totalOf(p))}`;
+  const teks = (p: BarisPoli) => `${p.nama && `${p.nama} · `}${rincian(p, daftar)} · Total ${angka(totalOf(p))}`;
   return <MainCard content={false} className="sk-panel berry-dashboard-card" aria-labelledby="sk-poli">
     <Kepala id="sk-poli" judul="Poli tujuan SEP" ket={ket} tabel={tabel} setTabel={setTabel} penuh={penuh} />
     {urut.length === 0 ? <p className="sk-kosong">—</p> : tabel && !penuh
@@ -181,7 +185,7 @@ function Poli({ poli, status, hp, ket, daftar, penuh }: { poli: BarisPoli[]; sta
         <Legenda daftar={daftar} />
         {hp && !penuh ? <>
           <ul className="sk-bar-daftar sk-dua-tingkat">{(semua ? urut : urut.slice(0, 10)).map(p => <li key={p.nama} className="sk-bar" title={teks(p)}>
-            <span className="sk-bar-nama">{p.nama}</span><Batang j={p} maks={maks} daftar={daftar} /><span className="sk-bar-total">{angka(totalOf(p))}</span>
+            <span className="sk-bar-nama">{namaPoli(p.nama)}</span><Batang j={p} maks={maks} daftar={daftar} /><span className="sk-bar-total">{angka(totalOf(p))}</span>
             <span className="sr-only">{rincian(p, daftar)}</span></li>)}</ul>
           {urut.length > 10 && <button type="button" className="sk-tautan sk-jpeg-abaikan" onClick={() => setSemua(v => !v)}>
             {semua ? 'Tampilkan 10 teratas' : `Tampilkan semua (${urut.length})`}</button>}
@@ -199,7 +203,7 @@ function TreemapPoli({ urut, teks, daftar, penuh }: { urut: BarisPoli[]; teks: (
     {kotak.map(c => {
       const p = peta.get(c.id)!;
       const pw = (c.w / 100) * w, ph = (c.h / 100) * h;
-      return <div key={c.id} tabIndex={penuh ? -1 : 0} role="img" className="sk-tm" title={teks(p)} aria-label={teks(p)}
+      return <div key={c.id} tabIndex={penuh ? -1 : 0} role="img" className="sk-tm" title={teks(p)} aria-label={p.nama ? teks(p) : `${TANPA_NAMA} · ${teks(p)}`}
         style={{ left: `${c.x}%`, top: `${c.y}%`, width: `${c.w}%`, height: `${c.h}%` }}>
         <div className="sk-tm-isi">{daftar.filter(k => p[k] > 0).map(k => <span key={k} className={`sk-isi-${k}`} style={{ flex: `${p[k]} 1 0` }} />)}</div>
         {pw >= 72 && ph >= 36 ? <span className="sk-tm-label" aria-hidden="true"><b>{p.nama}</b>{angka(totalOf(p))}</span>
