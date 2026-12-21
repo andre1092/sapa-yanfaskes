@@ -62,9 +62,9 @@ function Legenda({ daftar }: { daftar: Kunci[] }) {
   return <div className="sk-legenda" aria-hidden="true">{daftar.map(k => <span key={k}><i className={`sk-sw sk-sw-${k}`} />{k === 'gt' ? '⚠ ' : ''}{STATUS[k].label}</span>)}</div>;
 }
 
-/** Poli tanpa nama di BI tampil kosong; hanya pembaca layar yang mendapat sebutan. */
+/** Poli tanpa nama di BI: kosong di treemap, "–" di daftar dan tabel; sebutannya hanya untuk pembaca layar. */
 const TANPA_NAMA = 'Poli tanpa nama';
-const namaPoli = (nama: string) => nama || <span className="sr-only">{TANPA_NAMA}</span>;
+const namaPoli = (nama: string) => nama || <><span aria-hidden="true">–</span><span className="sr-only">{TANPA_NAMA}</span></>;
 
 export function TabelStatus({ judul, kolom, baris, daftar }: { judul: string; kolom: string; baris: { label: string; j: Jumlah }[]; daftar: Kunci[] }) {
   return <div className="sk-tabel-gulir"><table className="sk-tabel"><caption className="sr-only">{judul}</caption>
