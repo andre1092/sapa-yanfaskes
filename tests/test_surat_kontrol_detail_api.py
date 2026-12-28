@@ -390,3 +390,12 @@ def test_failure_is_logged_as_error_without_numbers(env, monkeypatch, caplog):
         call("GET", "/api/v1/surat-kontrol-detail/bulan")
     pesan = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
     assert pesan and "Z9999" not in " ".join(pesan)
+
+
+@pytest.mark.parametrize("aksi", ["periksa", "integrasikan"])
+def test_old_page_upload_is_refused_with_reload_hint_and_nothing_written(env, aksi):
+    _, drive, call, _ = env
+    from test_surat_kontrol_detail_service import KEPALA
+    lama = csv(("0189R001", "Rawat Jalan", "INT", "November 3, 2026", "November 3, 2026", "RSD Mawar", "x", "", ""), kepala=KEPALA[:7])
+    res = unggah(call, aksi, raw=lama)
+    assert res.status_code == 400 and "Muat ulang halaman" in res.json()["detail"] and drive.tulis_n == 0
