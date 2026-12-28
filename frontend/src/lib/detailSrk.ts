@@ -1,12 +1,12 @@
-// Download Detail SRK versi 1 (syarat Clara 2026-11-19): Nomor SEP dan Nomor Surat Kontrol dibuang DI BROWSER.
-// Kode PPK diambil dari 8 karakter awal Nomor SEP; yang dikirim ke server hanya 7 kolom tanpa nomor.
+// Download Detail SRK. Perintah CEO 2026-12-28: Nomor SEP dan Nomor Surat Kontrol ikut dikirim di ujung baris (dulu dibuang di browser).
+// Kode PPK diambil dari 8 karakter awal Nomor SEP. Nomor hanya boleh ada di kolomnya sendiri dengan pola persis.
 
 import { angka, labelBulan } from './suratKontrol';
 
 const SUMBER = ['Jenis Pelayanan', 'Kode Poli Tujuan SEP', 'Day, Month, Year of Tgl SEP', 'Day, Month, Year of Tgl Terbit Kontrol',
   'Nama Faskes', 'Nomor SEP', 'Nomor Surat Kontrol', 'Status Surat Kontrol'] as const;
 const KIRIM = ['kode_ppk', 'Jenis Pelayanan', 'Kode Poli Tujuan SEP', 'Day, Month, Year of Tgl SEP', 'Day, Month, Year of Tgl Terbit Kontrol',
-  'Nama Faskes', 'Status Surat Kontrol'] as const;
+  'Nama Faskes', 'Status Surat Kontrol', 'Nomor SEP', 'Nomor Surat Kontrol'] as const;
 const RE_NOMOR = /^[0-9]{4}[A-Z][0-9]{7}[A-Z][0-9]{6}$/;
 // Review Clara PR #87 butir 4: sama dengan server (surat_kontrol_detail_service.mirip_nomor), pola utuh atau potongan
 // dicek pada sel yang sudah dinormalisasi.
@@ -112,12 +112,13 @@ export async function bersihkanDetailBerkas(berkas: Blob, minimum: string): Prom
     if (bulan >= minimum) dilihat.add(bulan);
     if (r[posisi['Status Surat Kontrol']] === LEBIH_KECIL) { lewat.lebihKecil++; return; }
     if (bulan && bulan < minimum) { lewat.bulanLama++; return; }
-    const sep = r[posisi['Nomor SEP']];
+    const sep = r[posisi['Nomor SEP']], srk = r[posisi['Nomor Surat Kontrol']];
     if (!RE_NOMOR.test(sep)) { galat = `Nomor SEP di baris ${nomor} tidak sesuai pola. Unduh ulang berkas dari SSBI.`; return; }
+    if (!RE_NOMOR.test(srk)) { galat = `Nomor Surat Kontrol di baris ${nomor} tidak sesuai pola. Unduh ulang berkas dari SSBI.`; return; }
     const nilai = [sep.slice(0, 8), r[posisi['Jenis Pelayanan']], r[posisi['Kode Poli Tujuan SEP']], tglSep,
-      r[posisi['Day, Month, Year of Tgl Terbit Kontrol']], r[posisi['Nama Faskes']], r[posisi['Status Surat Kontrol']]];
-    // Semua sel yang akan dikirim dicek pola nomor (nomor yang bergeser kolom tidak boleh sampai ke server).
-    if (nilai.slice(1).some(miripNomor)) {
+      r[posisi['Day, Month, Year of Tgl Terbit Kontrol']], r[posisi['Nama Faskes']], r[posisi['Status Surat Kontrol']], sep, srk];
+    // Sel di luar kedua kolom nomor dicek pola nomor (nomor yang bergeser kolom tidak boleh sampai ke server).
+    if (nilai.slice(1, 7).some(miripNomor)) {
       galat = `Baris ${nomor} memuat pola nomor SEP atau nomor surat kontrol di luar kolom nomor. Berkas tidak dikirim. Unduh ulang berkas dari SSBI, lalu pilih tanpa dibuka di Excel.`; return;
     }
     keluar.push(nilai.map(kutipCsv).join(','));

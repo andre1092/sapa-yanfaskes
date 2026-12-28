@@ -5,22 +5,21 @@ import { muat } from '../../tests/muat-modul.mjs';
 const s = await muat('lib/detailSrk.ts');
 const bersihkan = isi => s.bersihkanDetailBerkas(new Blob([isi]), '2026-09');
 
-// Nilai palsu; pola nomor tiruan.
+// Nilai palsu; nomor tiruan berhuruf Z (nomor asli tidak memakai huruf Z).
 const KEPALA = 'Jenis Pelayanan,Kode Poli Tujuan SEP,"Day, Month, Year of Tgl SEP","Day, Month, Year of Tgl Terbit Kontrol",Nama Faskes,Nomor SEP,Nomor Surat Kontrol,Status Surat Kontrol';
-const BARIS = 'Rawat Jalan,INT,"November 3, 2026","November 3, 2026","MELATI LUMAJANG, RSUD",1330R0021125V000111,1330R0021125K000222,Tanggal Terbit Kontrol Sama Dengan Tanggal SEP';
+const BARIS = 'Rawat Jalan,INT,"November 3, 2026","November 3, 2026","MELATI LUMAJANG, RSUD",1330R0021126Z999911,1330R0021126Z999922,Tanggal Terbit Kontrol Sama Dengan Tanggal SEP';
 
-test('nomor SEP dan nomor surat kontrol dibuang, kode PPK dari 8 karakter awal', async () => {
+test('nomor SEP dan nomor surat kontrol ikut dikirim di ujung baris, kode PPK dari 8 karakter awal', async () => {
   const h = await bersihkan(`${KEPALA}\r\n${BARIS}\r\n`);
   assert.equal(h.galat, null);
   assert.equal(h.baris, 1);
-  assert.ok(!h.csv.includes('1330R0021125V000111') && !h.csv.includes('K000222') && !/nomor/i.test(h.csv));
-  assert.equal(h.csv.split('\r\n')[0], 'kode_ppk,Jenis Pelayanan,Kode Poli Tujuan SEP,"Day, Month, Year of Tgl SEP","Day, Month, Year of Tgl Terbit Kontrol",Nama Faskes,Status Surat Kontrol');
-  assert.equal(h.csv.split('\r\n')[1], '1330R002,Rawat Jalan,INT,"November 3, 2026","November 3, 2026","MELATI LUMAJANG, RSUD",Tanggal Terbit Kontrol Sama Dengan Tanggal SEP');
+  assert.equal(h.csv.split('\r\n')[0], 'kode_ppk,Jenis Pelayanan,Kode Poli Tujuan SEP,"Day, Month, Year of Tgl SEP","Day, Month, Year of Tgl Terbit Kontrol",Nama Faskes,Status Surat Kontrol,Nomor SEP,Nomor Surat Kontrol');
+  assert.equal(h.csv.split('\r\n')[1], '1330R002,Rawat Jalan,INT,"November 3, 2026","November 3, 2026","MELATI LUMAJANG, RSUD",Tanggal Terbit Kontrol Sama Dengan Tanggal SEP,1330R0021126Z999911,1330R0021126Z999922');
 });
 
 test('BOM dan urutan kolom berbeda tetap terbaca', async () => {
   const k = 'Nomor SEP,Nomor Surat Kontrol,Status Surat Kontrol,Nama Faskes,Jenis Pelayanan,Kode Poli Tujuan SEP,"Day, Month, Year of Tgl SEP","Day, Month, Year of Tgl Terbit Kontrol"';
-  const b = '0189R0011125V000123,0189R0011125K000124,Tanggal Terbit Kontrol Lebih Besar Tanggal SEP,RSD Mawar,Rawat Inap,BED,"November 4, 2026","November 9, 2026"';
+  const b = '0189R0011126Z999923,0189R0011126Z999924,Tanggal Terbit Kontrol Lebih Besar Tanggal SEP,RSD Mawar,Rawat Inap,BED,"November 4, 2026","November 9, 2026"';
   const h = await bersihkan(`﻿${k}\n${b}\n`);
   assert.equal(h.galat, null);
   assert.ok(h.csv.split('\r\n')[1].startsWith('0189R001,Rawat Inap,BED,'));
@@ -28,9 +27,13 @@ test('BOM dan urutan kolom berbeda tetap terbaca', async () => {
 
 test('kolom hilang, nomor tidak berpola, atau berkas kosong ditolak tanpa memantulkan isi', async () => {
   assert.match((await bersihkan('Jenis Pelayanan,Nama Faskes\r\nRawat Jalan,X\r\n')).galat, /Kolom/);
-  const salah = BARIS.replace('1330R0021125V000111', 'ABC123');
+  const salah = BARIS.replace('1330R0021126Z999911', 'ABC123');
   const g = (await bersihkan(`${KEPALA}\r\n${salah}\r\n`)).galat;
   assert.match(g, /baris 2/); assert.ok(!g.includes('ABC123'));
+  for (const srk of ['', '1330R0021126Z99992', '1330r0021126z999922']) {
+    const gs = (await bersihkan(`${KEPALA}\r\n${BARIS.replace('1330R0021126Z999922', srk)}\r\n`)).galat;
+    assert.match(gs ?? '', /Nomor Surat Kontrol di baris 2/, srk); assert.ok(!srk || !gs.includes(srk));
+  }
   assert.match((await bersihkan(`${KEPALA}\r\n`)).galat, /tidak berisi/);
 });
 
@@ -69,17 +72,16 @@ test('hasil integrasi harus memuat bulan yang diunggah', () => {
 });
 
 // --- Berkas SSBI "Download > Data" (temuan Cinta 2026-11-24): UTF-16 LE ber-BOM, pemisah TAB, CRLF, urutan kolom lain. Nilai palsu.
-test('berkas UTF-16LE ber-BOM dengan pemisah tab terbaca dan nomor tetap dibuang', async () => {
+test('berkas UTF-16LE ber-BOM dengan pemisah tab terbaca', async () => {
   const kepala = ['Nama Faskes', 'Nomor SEP', 'Day, Month, Year of Tgl Terbit Kontrol', 'Day, Month, Year of Tgl SEP', 'Jenis Pelayanan',
     'Kode Poli Tujuan SEP', 'Nomor Surat Kontrol', 'Status Surat Kontrol'].join('\t');
-  const baris = ['RSD Mawar', '0189R0011125V000123', 'November 3, 2026', 'November 3, 2026', 'Rawat Jalan', 'INT', '0189R0011125K000124',
+  const baris = ['RSD Mawar', '0189R0011126Z999923', 'November 3, 2026', 'November 3, 2026', 'Rawat Jalan', 'INT', '0189R0011126Z999924',
     'Tanggal Terbit Kontrol Sama Dengan Tanggal SEP'].join('\t');
   const isi = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(`${kepala}\r\n${baris}\r\n`, 'utf16le')]);
   const h = await bersihkan(isi);
   assert.equal(h.galat, null);
   assert.equal(h.baris, 1);
-  assert.equal(h.csv.split('\r\n')[1], '0189R001,Rawat Jalan,INT,"November 3, 2026","November 3, 2026",RSD Mawar,Tanggal Terbit Kontrol Sama Dengan Tanggal SEP');
-  assert.ok(!h.csv.includes('V000123') && !h.csv.includes('K000124'));
+  assert.equal(h.csv.split('\r\n')[1], '0189R001,Rawat Jalan,INT,"November 3, 2026","November 3, 2026",RSD Mawar,Tanggal Terbit Kontrol Sama Dengan Tanggal SEP,0189R0011126Z999923,0189R0011126Z999924');
 });
 
 test('berkas UTF-8 tanpa BOM tetap dibaca sebagai UTF-8', async () => {
@@ -169,7 +171,7 @@ test('kutip nyasar yang menelan baris sah ditolak, juga bila baris gabungannya a
   const sah = tab(BARIS), lama = sah.replaceAll('November', 'August'), kecil = sah.replace('Sama Dengan', 'Lebih Kecil');
   const uji = (awal, akhir) => bersihkan([kepala, sah, awal, sah, sah, akhir, ''].join('\r\n'));
   assert.equal((await uji(lama, lama)).baris, 3);
-  for (const [baris, cari] of [[lama, 'RSD Mawar'], [kecil, 'RSD Mawar'], [sah, '1330R0021125K000222'], [lama, 'Tanggal SEP']]) {
+  for (const [baris, cari] of [[lama, 'RSD Mawar'], [kecil, 'RSD Mawar'], [sah, '1330R0021126Z999922'], [lama, 'Tanggal SEP']]) {
     const h = await uji(baris.replace(cari, `"${cari}`), baris.replace(cari, `${cari}"`));
     assert.match(h.galat ?? '', /baris 3/, cari); assert.equal(h.baris, 0); assert.ok(!h.galat.includes('Mawar'));
   }

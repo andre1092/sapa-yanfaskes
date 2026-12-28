@@ -1,6 +1,6 @@
-"""Detail SRK per SEP tanpa nomor (versi 1, syarat Clara): browser membuang Nomor SEP/Surat Kontrol.
+"""Detail SRK per SEP dengan Nomor SEP dan Nomor Surat Kontrol (perintah CEO 2026-12-28).
 
-Semua nilai di sini palsu. Pola nomor tiruan dipakai hanya untuk menguji penolakan.
+Semua nilai di sini palsu. Nomor tiruan memakai huruf Z, jadi tidak mungkin sama dengan nomor asli.
 """
 import gzip
 from datetime import date
@@ -11,20 +11,25 @@ import io
 
 from api import surat_kontrol_detail_service as dt
 
-KEPALA = "kode_ppk,Jenis Pelayanan,Kode Poli Tujuan SEP,Day, Month, Year of Tgl SEP,Day, Month, Year of Tgl Terbit Kontrol,Nama Faskes,Status Surat Kontrol"
+KEPALA = ["kode_ppk", "Jenis Pelayanan", "Kode Poli Tujuan SEP", "Day, Month, Year of Tgl SEP",
+          "Day, Month, Year of Tgl Terbit Kontrol", "Nama Faskes", "Status Surat Kontrol", "Nomor SEP", "Nomor Surat Kontrol"]
 SAMA = "Tanggal Terbit Kontrol Sama Dengan Tanggal SEP"
 BESAR = "Tanggal Terbit Kontrol Lebih Besar Tanggal SEP"
 PADANAN = {"0189R001": {"rsd mawar"}, "1330R002": {"melati lumajang, rsud"}}
 
 
+def sep(kode, n=1):
+    return f"{kode}1126Z{999900 + n}"
+
+
 def csv(*baris, kepala=KEPALA):
+    """Baris 7 kolom diberi nomor tiruan dari kode PPK-nya."""
     import csv as _c
     out = io.StringIO()
     w = _c.writer(out, lineterminator="\r\n")
-    w.writerow(kepala.split(",") if kepala != KEPALA else ["kode_ppk", "Jenis Pelayanan", "Kode Poli Tujuan SEP",
-               "Day, Month, Year of Tgl SEP", "Day, Month, Year of Tgl Terbit Kontrol", "Nama Faskes", "Status Surat Kontrol"])
+    w.writerow(kepala)
     for b in baris:
-        w.writerow(b)
+        w.writerow(tuple(b) + (sep(b[0]), sep(b[0], 2)) if len(b) == 7 else b)
     return out.getvalue().encode("utf-8")
 
 
@@ -39,21 +44,31 @@ def periksa(raw, hari=HARI):
     return dt.periksa_csv(raw, PADANAN, hari)
 
 
-def test_valid_rows_are_normalised_without_numbers():
+def test_valid_rows_keep_sep_and_control_numbers():
     h = periksa(csv(*BAIK))
     assert h.baris == [
-        ["0189R001", "RSD Mawar", "RJ", "INT", "2026-11-03", "2026-11-03", "eq"],
-        ["1330R002", "MELATI LUMAJANG, RSUD", "RI", "BED", "2026-11-04", "2026-11-09", "gt"],
+        ["0189R001", "RSD Mawar", "RJ", "INT", "2026-11-03", "2026-11-03", "eq", "0189R0011126Z999901", "0189R0011126Z999902"],
+        ["1330R002", "MELATI LUMAJANG, RSUD", "RI", "BED", "2026-11-04", "2026-11-09", "gt", "1330R0021126Z999901", "1330R0021126Z999902"],
     ]
     assert h.ringkasan == {"bulan": ["2026-11"], "baris": 2,
                            "per_bulan": {"2026-11": {"baris": 2, "RJ": {"eq": 1, "gt": 0}, "RI": {"eq": 0, "gt": 1}}},
                            "faskes": 2, "kode_tak_dikenal": []}
 
 
-@pytest.mark.parametrize("kepala", [KEPALA.replace("kode_ppk", "Nomor SEP"), KEPALA + ",Nomor Surat Kontrol"])
-def test_number_columns_are_refused(kepala):
-    with pytest.raises(dt.BerkasDitolak, match="nomor"):
+@pytest.mark.parametrize("kepala", [KEPALA[:7], KEPALA[:7] + ["Nomor SEP"], KEPALA[:8] + ["Nomor Surat"]])
+def test_header_without_both_number_columns_is_refused(kepala):
+    with pytest.raises(dt.BerkasDitolak, match="Kolom berkas"):
         periksa(csv(kepala=kepala))
+
+
+@pytest.mark.parametrize("i,nilai", [(7, ""), (7, "0189R0011126Z99990"), (7, "0189r0011126z999901"), (7, "0189 R001 1126 Z999901"),
+                                     (7, "1330R0021126Z999901"), (8, ""), (8, "0189R0011126Z9999012"), (8, "SRK 0189R0011126Z")])
+def test_bad_number_in_number_column_is_refused_without_echo(i, nilai):
+    b = list(BAIK[0]) + [sep("0189R001"), sep("0189R001", 2)]
+    b[i] = nilai
+    with pytest.raises(dt.BerkasDitolak) as err:
+        periksa(csv(tuple(b)))
+    assert "Nomor" in err.value.pesan and (not nilai or nilai not in err.value.pesan)
 
 
 def test_number_pattern_in_any_cell_is_refused_without_echo():
@@ -114,18 +129,31 @@ def test_rows_filtered_by_type_status_and_hospital():
     assert [b[0] for b in dt.saring(baris, "semua", "semua", "0189R001")] == ["0189R001"]
 
 
-def test_xlsx_has_confidential_title_columns_and_no_formulas():
+def test_xlsx_has_ceo_columns_in_order_with_numbers_and_no_formulas():
     # Kode Poli kini whitelist ASCII pendek, jadi pengaman formula diuji lewat Nama Faskes.
     baris = periksa(csv(*BAIK)).baris
-    baris[0][1] = "=HYPERLINK(\"x\")"
-    isi = dt.buat_xlsx(baris, "2026-11", "semua", None, {"0189R001": "KAB. JEMBER"})
+    baris[1][1] = "=HYPERLINK(\"x\")"
+    isi = dt.buat_xlsx(baris, "2026-11", "semua", None)
     ws = load_workbook(io.BytesIO(isi)).active
     assert ws["A1"].value == "RAHASIA — data pelayanan peserta"
-    assert [c.value for c in ws[5]] == list(dt.KOLOM)
+    assert [c.value for c in ws[5]] == ["Nama Faskes", "Nomor SEP", "Tgl Terbit Surat Kontrol", "Tgl SEP", "Poli Tujuan SEP",
+                                        "Nomor Surat Kontrol", "Status Surat Kontrol"]
     data = [[c.value for c in r] for r in ws.iter_rows(min_row=6)]
-    assert data[0][0] == "Jember" and data[1][0] == "Lumajang"
-    assert data[0][2].startswith("'=") and data[0][7] == 0 and data[1][7] == 5
+    assert data[0][0] == "'=HYPERLINK(\"x\")" and data[1][0] == "RSD Mawar"  # urut nama faskes
+    assert data[0][1] == "1330R0021126Z999901" and data[0][2].date() == date(2026, 11, 9) and data[0][3].date() == date(2026, 11, 4)
+    assert data[0][6] == "Surkon > SEP"
+    assert data[1][1] == "0189R0011126Z999901" and data[1][5] == "0189R0011126Z999902" and data[1][6] == "Surkon = SEP"
+    assert data[1][2].date() == data[1][3].date() == date(2026, 11, 3) and data[1][4] == "INT"
+    assert "nomor" not in " ".join(str(ws.cell(r, 1).value) for r in (2, 3, 4)).casefold()
     assert ws.freeze_panes == "A6"
+
+
+def test_xlsx_leaves_numbers_blank_for_months_stored_without_them():
+    lama = ["0189R001", "RSD Mawar", "RJ", "INT", "2026-11-03", "2026-11-03", "eq"]
+    ws = load_workbook(io.BytesIO(dt.buat_xlsx([lama], "2026-11", "RJ", None))).active
+    data = [c.value for c in ws[6]]
+    assert data[0] == "RSD Mawar" and data[1] is None and data[5] is None
+    assert "unggah ulang" in ws["A4"].value
 
 
 def test_file_name():
@@ -185,7 +213,7 @@ def test_unmatched_code_must_keep_one_name_across_file():
 
 
 def test_header_is_checked_before_rows_are_parsed():
-    raw = csv(kepala="a,b,c") + b'"x"y,1,2\r\n'
+    raw = csv(kepala=["a", "b", "c"]) + b'"x"y,1,2\r\n'
     with pytest.raises(dt.BerkasDitolak, match="Kolom berkas"):
         periksa(raw)
 

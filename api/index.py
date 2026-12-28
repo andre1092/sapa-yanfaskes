@@ -4803,8 +4803,8 @@ def surat_kontrol_data(bulan: str = "", cakupan=Depends(require_sk_lihat)):
 
 
 # ==============================================================================
-# --- DOWNLOAD DETAIL SRK (versi 1 tanpa nomor; keputusan CEO + syarat Clara 2026-11-19) ---
-# Browser membuang Nomor SEP/Surat Kontrol; server menolak kolom dan pola nomor. Unggah: Admin.
+# --- DOWNLOAD DETAIL SRK (keputusan CEO 2026-11-19; nomor SEP dan surat kontrol ikut disimpan sejak 2026-12-28) ---
+# Nomor SEP/Surat Kontrol hanya di kolomnya dengan pola persis; tidak masuk log/audit. Unggah: Admin.
 # Unduh: Admin semua faskes, Petugas RS hanya kode PPK akunnya, Viewer 403. Retensi 3 bulan.
 # ==============================================================================
 _SKD_KUNCI = 0x55B1_0003
@@ -4827,6 +4827,10 @@ def _skd_drive_unduh() -> bytes:
 
 def _skd_drive_tulis(isi: bytes, properti: Dict[str, str]):
     return drive_ssbi.tulis(isi, properti, drive_ssbi.ENV_SURAT_KONTROL_DETAIL)
+
+
+def _skd_drive_hapus_revisi() -> int:
+    return drive_ssbi.hapus_revisi_lama(drive_ssbi.ENV_SURAT_KONTROL_DETAIL)
 
 
 def _skd_drive(fungsi, *args):
@@ -4950,9 +4954,16 @@ async def surat_kontrol_detail_integrasikan(request: Request, user=Depends(requi
             baru = surat_kontrol_detail_service.simpanan_baru(lama, hasil.baris, meta, _sk_hari_ini())
             versi, _ = _skd_drive_tulis(baru, {"bulan_terakhir_diunggah": ",".join(hasil.ringkasan["bulan"]),
                                                "diperbarui": meta["diunggah_pada"]})
-            return versi, surat_kontrol_detail_service.baca_simpanan(baru)
+            # Revisi lama memuat nomor SEP. Isi baru sudah tersimpan, jadi kegagalan di sini dicatat di audit, tidak membatalkan.
+            try:
+                bersih = _skd_drive_hapus_revisi() == 0
+            except Exception as exc:
+                logger.error("Hapus revisi lama detail SRK gagal: %s", type(exc).__name__)
+                bersih = False
+            return versi, surat_kontrol_detail_service.baca_simpanan(baru), bersih
 
-        versi, isi = await run_in_threadpool(_skd_drive, ganti)
+        versi, isi, bersih = await run_in_threadpool(_skd_drive, ganti)
+        request.state.audit_detail += f" revisi_lama={'dihapus' if bersih else 'gagal'}"
     with _skd_simpanan_lock:
         _skd_simpanan.update(versi=versi, isi=isi)
     return JSONResponse(headers=_NO_STORE, content={"status": "success", "bulan": [_skd_ringkas(b, v) for b, v in isi["bulan"].items()]})
@@ -4984,12 +4995,12 @@ def surat_kontrol_detail_unduh(request: Request, bulan: str = "", jenis: str = "
     pilihan = surat_kontrol_detail_service.saring(aktif[bulan].get("baris") or [], jenis, status, kode)
     if not pilihan:
         raise HTTPException(status_code=404, detail="Tidak ada detail untuk pilihan filter ini.", headers=_NO_STORE)
-    request.state.audit_detail = f"bulan={bulan} jenis={jenis} status={status} baris={len(pilihan)}"
+    request.state.audit_detail = f"bulan={bulan} jenis={jenis} status={status} faskes={kode or 'semua'} baris={len(pilihan)}"
     rs = pilihan[0][1] if kode else None
     # "Semua" yang isinya satu jenis saja (kini hanya RJ, keputusan CEO 2026-11-24) diberi label jenis itu.
     jenis_isi = {r[2] for r in pilihan}
     jenis = jenis_isi.pop() if jenis == "semua" and len(jenis_isi) == 1 else jenis
-    isi = surat_kontrol_detail_service.buat_xlsx(pilihan, bulan, jenis, rs, _sk_kabupaten_kode({r[0] for r in pilihan}))
+    isi = surat_kontrol_detail_service.buat_xlsx(pilihan, bulan, jenis, rs)
     if len(isi) > _SKD_BATAS_RESPON:
         raise HTTPException(status_code=413, detail="Berkas detail terlalu besar. Persempit filter (jenis pelayanan atau faskes).", headers=_NO_STORE)
     nama = surat_kontrol_detail_service.nama_berkas(bulan, jenis, rs)

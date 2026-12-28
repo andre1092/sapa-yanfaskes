@@ -28,7 +28,7 @@ export function TombolDownloadDetail({ bulan, jenis, status, kodeRs, kodeAkun }:
     : q.isError ? 'Detail belum bisa dimuat.'
     : !ada ? `Detail SEP ${labelBulan(bulan)} belum tersedia. Admin perlu mengunggahnya di menu Integrasi data.`
     : keadaan === 'gagal' ? galat
-    : `${batas.catatan ? `${batas.catatan} ` : ''}Berkas RAHASIA${kodeAkun ? ' faskes Anda' : ''}: data pelayanan peserta, tanpa nomor SEP.`;
+    : `${batas.catatan ? `${batas.catatan} ` : ''}Berkas RAHASIA${kodeAkun ? ' faskes Anda' : ''}: data pelayanan peserta dengan nomor SEP dan nomor surat kontrol.`;
   const nonaktif = !cakupan.boleh || status === 'lt' || batas.nonaktif || !ada || keadaan === 'mengunduh';
 
   const unduh = async () => {
