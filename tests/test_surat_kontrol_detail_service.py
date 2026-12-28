@@ -55,7 +55,7 @@ def test_valid_rows_keep_sep_and_control_numbers():
                            "faskes": 2, "kode_tak_dikenal": []}
 
 
-@pytest.mark.parametrize("kepala", [KEPALA[:7], KEPALA[:7] + ["Nomor SEP"], KEPALA[:8] + ["Nomor Surat"]])
+@pytest.mark.parametrize("kepala", [KEPALA[:7] + ["Nomor SEP"], KEPALA[:8] + ["Nomor Surat"], KEPALA[1:]])
 def test_header_without_both_number_columns_is_refused(kepala):
     with pytest.raises(dt.BerkasDitolak, match="Kolom berkas"):
         periksa(csv(kepala=kepala))
@@ -282,3 +282,11 @@ def test_new_upload_replaces_only_months_present():
     assert isi["bulan"]["2026-10"]["meta"]["diunggah_oleh"] == "A" and len(isi["bulan"]["2026-10"]["baris"]) == 1
     assert isi["bulan"]["2026-11"]["meta"]["diunggah_oleh"] == "B"
     assert [b[0] for b in isi["bulan"]["2026-11"]["baris"]] == ["1330R002"]
+
+
+def test_seven_column_upload_from_an_old_open_page_asks_for_reload():
+    # Halaman yang terbuka sebelum 2026-12-28 masih membuang kedua nomor dan mengirim 7 kolom.
+    with pytest.raises(dt.BerkasDitolak) as err:
+        periksa(csv(("0189R001", "Rawat Jalan", "INT", "November 3, 2026", "November 3, 2026", "RSD Mawar", SAMA, "", ""),
+                    kepala=KEPALA[:7]))
+    assert "Muat ulang halaman" in err.value.pesan and "Tidak ada data yang diubah" in err.value.pesan

@@ -157,6 +157,9 @@ def periksa_csv(raw: bytes, padanan: Dict[str, Set[str]], hari_ini: date) -> Has
         raise BerkasDitolak("Berkas CSV tidak terbaca. Unduh ulang dari SSBI.") from None
     if not kepala:
         raise BerkasDitolak("Berkas tidak berisi baris data.")
+    if tuple(kepala) == KEPALA[:7]:  # halaman yang terbuka sebelum 2026-12-28 masih membuang kedua nomor
+        raise BerkasDitolak("Halaman ini masih versi lama. Muat ulang halaman (Ctrl+Shift+R, di Mac Cmd+Shift+R), "
+                            "lalu unggah lagi. Tidak ada data yang diubah.")
     if tuple(kepala) != KEPALA:
         raise BerkasDitolak("Kolom berkas tidak sesuai view SSBI Surat Kontrol = SEP.")
     milik: Dict[str, str] = {n: k for k, nama in padanan.items() for n in nama}
