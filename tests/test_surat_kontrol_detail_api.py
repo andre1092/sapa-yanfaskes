@@ -309,6 +309,7 @@ def test_trim_is_skipped_while_an_upload_holds_the_lock(env, monkeypatch):
     monkeypatch.setattr(api, "_ssbi_kunci", sibuk)
     res = call("GET", "/api/v1/surat-kontrol-detail/bulan", roles=["Petugas RS"], sub="auth0|petugas-mawar")
     assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"] and drive.tulis_n == 0
+    assert api._skd_rawat == {"revisi_kotor": False, "jeda_sampai": 0.0}  # unggahan yang berjalan, bukan kegagalan
 
 
 def test_trim_failure_still_lists_active_months(env, monkeypatch):
@@ -344,6 +345,14 @@ def test_failed_revision_cleanup_is_retried_until_clean(env):
     assert drive.revisi_n == 1 and drive.tulis_n == 1 and api._skd_rawat["revisi_kotor"] is False  # hanya revisi, tanpa tulis ulang
     call("GET", "/api/v1/surat-kontrol-detail/bulan")
     assert drive.revisi_n == 1  # sudah bersih, tidak diulang
+
+
+def test_revision_delete_rejected_by_drive_marks_retry_and_backs_off(env, monkeypatch):
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+    monkeypatch.setattr(api, "_skd_drive_hapus_revisi", lambda: 1)  # satu DELETE dibalas non-2xx, tanpa exception
+    assert call("GET", "/api/v1/surat-kontrol-detail/status").status_code == 200
+    assert api._skd_rawat["revisi_kotor"] is True and api._skd_rawat["jeda_sampai"] > api.time.monotonic() + 500
 
 
 def test_failed_upload_cleanup_marks_revisions_for_retry(env):

@@ -5017,7 +5017,8 @@ async def _skd_rawat_simpanan(isi: dict) -> None:
             if not dapat:
                 return  # unggahan yang sedang berjalan menulis ulang dan membersihkan revisi sendiri
             await run_in_threadpool(rawat)
-        _skd_rawat.update(revisi_kotor=False, jeda_sampai=0.0)
+            # Masih di dalam kunci: integrasikan di instance ini tidak bisa menyetel penanda di celah sebelum reset.
+            _skd_rawat.update(revisi_kotor=False, jeda_sampai=0.0)
     except Exception as exc:
         _skd_rawat.update(revisi_kotor=True, jeda_sampai=time.monotonic() + _SKD_JEDA_GAGAL)
         logger.error("Perawatan simpanan detail SRK gagal, dicoba lagi setelah jeda: %s", type(exc).__name__)
