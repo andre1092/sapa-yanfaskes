@@ -4974,9 +4974,44 @@ def surat_kontrol_detail_status(user=Depends(require_admin)):
     return JSONResponse(headers=_NO_STORE, content={"bulan": [_skd_ringkas(b, v) for b, v in _skd_aktif().items()]})
 
 
+async def _skd_pangkas_kedaluwarsa() -> None:
+    """Retensi 3 bulan tanpa menunggu unggahan baru: bulan kedaluwarsa (berisi nomor SEP) dibuang dari Drive.
+
+    Di bawah kunci integrasi supaya tidak menimpa unggahan yang sedang berjalan. Gagal hanya dicatat di log;
+    bulan itu tetap tidak disajikan (bulan_aktif) dan dicoba lagi pada permintaan berikutnya.
+    """
+    from starlette.concurrency import run_in_threadpool
+
+    def pangkas():
+        if _skd_drive_info()["ukuran"] > surat_kontrol_detail_service.BATAS_MENTAH * 2:
+            raise ValueError("berkas detail melebihi batas")
+        lama = _skd_drive_unduh()
+        baru = surat_kontrol_detail_service.simpanan_baru(lama, [], {}, _sk_hari_ini())
+        isi, n_lama = surat_kontrol_detail_service.baca_simpanan(baru), len(surat_kontrol_detail_service.baca_simpanan(lama)["bulan"])
+        if len(isi["bulan"]) == n_lama:
+            return
+        versi, _ = _skd_drive_tulis(baru, {"dipangkas": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00")})
+        with _skd_simpanan_lock:
+            _skd_simpanan.update(versi=versi, isi=isi)
+        sisa = _skd_drive_hapus_revisi()
+        logger.info("Detail SRK: %d bulan kedaluwarsa dibuang, revisi lama gagal dihapus: %d", n_lama - len(isi["bulan"]), sisa)
+
+    try:
+        async with _ssbi_kunci(_SKD_KUNCI) as dapat:
+            if dapat:
+                await run_in_threadpool(pangkas)
+    except Exception as exc:
+        logger.error("Pangkas bulan kedaluwarsa detail SRK gagal: %s", type(exc).__name__)
+
+
 @app.get("/api/v1/surat-kontrol-detail/bulan")
-def surat_kontrol_detail_bulan(cakupan=Depends(require_skd_unduh)):
-    aktif = _skd_aktif()
+async def surat_kontrol_detail_bulan(cakupan=Depends(require_skd_unduh)):
+    from starlette.concurrency import run_in_threadpool
+
+    isi = await run_in_threadpool(_skd_drive, _skd_isi)
+    aktif = surat_kontrol_detail_service.bulan_aktif(isi, _sk_hari_ini())
+    if len(aktif) < len(isi["bulan"]):
+        await _skd_pangkas_kedaluwarsa()
     kode = cakupan["kode"]
     tersedia = [b for b, v in aktif.items() if kode is None or any(r[0] == kode for r in v.get("baris") or [])]
     return JSONResponse(headers=_NO_STORE, content={"bulan": tersedia})

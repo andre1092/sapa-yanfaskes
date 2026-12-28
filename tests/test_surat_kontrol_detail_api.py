@@ -266,3 +266,56 @@ def test_partial_revision_cleanup_is_audited(env, monkeypatch):
     monkeypatch.setattr(api, "_skd_drive_hapus_revisi", lambda: 2)
     assert unggah(call).status_code == 200
     assert "revisi_lama=gagal" in written[-1]["target"]
+
+
+# --- Review 2026-12-28: retensi 3 bulan ditegakkan tanpa menunggu unggahan baru (bulan lama berisi nomor SEP). ---
+
+def _simpan_dengan_bulan_lama(drive):
+    from datetime import date
+    from api import surat_kontrol_detail_service as dt
+    agu = ["0189R001", "RSD Mawar", "RJ", "INT", "2026-08-03", "2026-08-03", "eq", sep("0189R001", 7), sep("0189R001", 8)]
+    nov = ["0189R001", "RSD Mawar", "RJ", "INT", "2026-11-03", "2026-11-03", "eq", sep("0189R001"), sep("0189R001", 2)]
+    drive.isi = dt.simpanan_baru(dt.simpanan_baru(None, [agu], {}, date(2026, 10, 5)), [nov], {}, date(2026, 10, 5))
+    drive.versi = "lama"
+    return dt
+
+
+def test_expired_months_are_removed_from_drive_when_months_are_listed(env):
+    _, drive, call, _ = env
+    dt = _simpan_dengan_bulan_lama(drive)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"]
+    assert drive.tulis_n == 1 and drive.revisi_n == 1
+    assert sorted(dt.baca_simpanan(drive.isi)["bulan"]) == ["2026-11"] and sep("0189R001", 7).encode() not in gzip.decompress(drive.isi)
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200 and drive.tulis_n == 1  # sekali saja
+
+
+def test_nothing_is_written_when_no_month_is_expired(env):
+    _, drive, call, _ = env
+    unggah(call)
+    n = drive.tulis_n
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200 and drive.tulis_n == n
+
+
+def test_trim_is_skipped_while_an_upload_holds_the_lock(env, monkeypatch):
+    import contextlib
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+
+    @contextlib.asynccontextmanager
+    async def sibuk(kunci=None):
+        yield False
+    monkeypatch.setattr(api, "_ssbi_kunci", sibuk)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan", roles=["Petugas RS"], sub="auth0|petugas-mawar")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"] and drive.tulis_n == 0
+
+
+def test_trim_failure_still_lists_active_months(env, monkeypatch):
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+
+    def rusak(*a, **kw):
+        raise api.drive_ssbi.DriveGagal("tulis")
+    monkeypatch.setattr(api, "_skd_drive_tulis", rusak)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"]
