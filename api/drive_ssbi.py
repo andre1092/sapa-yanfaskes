@@ -23,7 +23,7 @@ logger = logging.getLogger("sapa-api")
 
 ENV_FILE_ID = "SSBI_JADWAL_DRIVE_FILE_ID"
 ENV_SURAT_KONTROL = "SURAT_KONTROL_DRIVE_FILE_ID"  # menu Monitoring Penerbitan Surat Kontrol
-ENV_SURAT_KONTROL_DETAIL = "SURAT_KONTROL_DETAIL_DRIVE_FILE_ID"  # Download Detail SRK (tanpa nomor)
+ENV_SURAT_KONTROL_DETAIL = "SURAT_KONTROL_DETAIL_DRIVE_FILE_ID"  # Download Detail SRK
 ENV_KUNCI_TULIS = "GCP_SA_DRIVE_TULIS_BASE64"
 _ENV_KUNCI_BACA = ("GCP_SA_CREDENTIALS_BASE64", "GCP_SA_CREDENTIALS_JSON")
 SCOPE_BACA = ("https://www.googleapis.com/auth/drive.readonly",)
@@ -108,6 +108,30 @@ def unduh(env: str = ENV_FILE_ID) -> bytes:
     fid = file_id(env)
     return _cek(_session("baca").get(f"{API}/{fid}", params={"alt": "media", "supportsAllDrives": "true"},
                                      timeout=_TIMEOUT), "unduh").content
+
+
+def hapus_revisi_lama(env: str) -> int:
+    """Menghapus semua revisi selain revisi kepala; mengembalikan jumlah revisi yang gagal dihapus.
+
+    Drive menyimpan revisi lama berkas biner sekitar 30 hari. Berkas detail Surat Kontrol memuat nomor SEP, jadi
+    riwayatnya tidak boleh memperpanjang retensi 3 bulan. Revisi kepala dibaca dari headRevisionId, bukan urutan daftar.
+    """
+    fid = file_id(env)
+    sesi = _session("tulis")
+    kepala = _cek(sesi.get(f"{API}/{fid}", params={"fields": "headRevisionId", "supportsAllDrives": "true"},
+                           timeout=_TIMEOUT), "kepala revisi").json().get("headRevisionId")
+    if not kepala:
+        raise DriveGagal("kepala revisi")
+    # shortcut: satu halaman 1000 revisi; Drive menyimpan paling banyak 100 revisi tanpa pin, jadi cukup.
+    daftar = _cek(sesi.get(f"{API}/{fid}/revisions", params={"fields": "revisions(id)", "pageSize": 1000},
+                           timeout=_TIMEOUT), "daftar revisi").json().get("revisions") or []
+    gagal = 0
+    for rid in [r.get("id") for r in daftar if r.get("id") and r.get("id") != kepala]:
+        if sesi.delete(f"{API}/{fid}/revisions/{rid}", timeout=_TIMEOUT).status_code not in (200, 204):
+            gagal += 1
+    if gagal:
+        logger.error("Drive hapus revisi lama: %d gagal", gagal)
+    return gagal
 
 
 def tulis(isi: bytes, properti: Dict[str, str], env: str = ENV_FILE_ID) -> Tuple[str, dict]:

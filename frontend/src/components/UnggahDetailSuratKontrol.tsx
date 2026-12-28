@@ -6,7 +6,7 @@ import { tanggalData } from '../lib/ssbiJadwal';
 import { angka, labelBulan } from '../lib/suratKontrol';
 import { bersihkanDetailBerkas, bulanMinimum, bulanTersimpan, catatanBulan, gabungDetailCsv, teksLewat } from '../lib/detailSrk';
 
-// Bagian "Detail Surat Kontrol" di Integrasi data (USUL-unduh-detail.md Kim; syarat Clara: nomor dibuang di browser).
+// Bagian "Detail Surat Kontrol" di Integrasi data (USUL-unduh-detail.md; nomor ikut disimpan sejak perintah CEO 2026-12-28).
 // CEO 2026-11-25: seret-lepas tanpa pilih bulan; bulan diambil server dari Tgl SEP, tiap bulan menimpa bulan yang sama.
 type InfoBulan = { bulan: string; baris: number; diunggah_pada: string; diunggah_oleh: string };
 type Hitung = { eq: number; gt: number };
@@ -95,8 +95,8 @@ export function UnggahDetailSuratKontrol() {
       <h2 id="skd-unggah" className="text-base font-bold text-[var(--text-main)]">Detail Surat Kontrol</h2>
       <p className="mt-1 text-sm text-[var(--text-muted)]">
         Unggah CSV view SSBI "Surat Kontrol = SEP". Bulan dibaca dari Tgl SEP; setiap bulan di berkas mengganti data bulan itu.
-        Nomor SEP dan nomor surat kontrol dibuang di browser ini sebelum dikirim; SAPA hanya menyimpan kode PPK, faskes, jenis,
-        poli, tanggal, dan status. Disimpan 3 bulan terakhir.
+        SAPA menyimpan kode PPK, faskes, jenis, poli, tanggal, status, nomor SEP, dan nomor surat kontrol selama 3 bulan
+        terakhir. Data ini RAHASIA.
       </p>
       <h3 className="mt-4 text-sm font-semibold text-[var(--text-main)]">Bulan yang tersimpan</h3>
       {status.isLoading ? <p className="text-sm text-[var(--text-muted)]">Memuat…</p>
@@ -130,7 +130,7 @@ export function UnggahDetailSuratKontrol() {
         </ol>
       </details>
       <div className="mt-2 flex flex-col gap-3 text-sm">
-        {tahap === 'memeriksa' && <p role="status" className="text-[var(--text-muted)]">Membuang nomor dan memeriksa berkas…</p>}
+        {tahap === 'memeriksa' && <p role="status" className="text-[var(--text-muted)]">Memeriksa berkas…</p>}
         {tahap === 'galat' && <p role="alert" className="rounded-lg border border-[var(--danger)] p-3 text-[var(--danger)]">{galat}</p>}
         {r && tahap !== 'berhasil' && <div role="status" className="rounded-lg bg-[var(--surface-subtle)] p-3 text-[var(--text-main)]">
           <p>Akan disimpan: {angka(r.baris)} baris, {angka(r.faskes)} faskes, {r.bulan.length} bulan.{hasil.lewat && ` ${hasil.lewat}`}</p>

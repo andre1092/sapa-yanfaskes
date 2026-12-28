@@ -1,4 +1,4 @@
-"""Endpoint Download Detail SRK (versi 1, tanpa nomor): izin, penolakan pola nomor, cakupan Petugas RS, audit.
+"""Endpoint Download Detail SRK (dengan nomor sejak 2026-12-28): izin, penolakan pola nomor, cakupan Petugas RS, audit.
 
 Drive diganti tiruan; nilai palsu.
 """
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from openpyxl import load_workbook
 
 from test_api_auth import load_api, token
-from test_surat_kontrol_detail_service import BAIK, BESAR, csv
+from test_surat_kontrol_detail_service import BAIK, BESAR, csv, sep
 
 import audit_log  # noqa: E402
 
@@ -19,7 +19,7 @@ GZ = {"Content-Type": "application/gzip"}
 
 class FakeDrive:
     def __init__(self):
-        self.isi, self.versi, self.tulis_n = b"", "v0", 0
+        self.isi, self.versi, self.tulis_n, self.revisi_n, self.revisi_gagal = b"", "v0", 0, 0, None
 
     def info(self):
         return {"versi": self.versi, "ukuran": len(self.isi), "properti": {}}
@@ -31,6 +31,12 @@ class FakeDrive:
         self.tulis_n += 1
         self.isi, self.versi = isi, f"v{self.tulis_n}"
         return self.versi, dict(properti)
+
+    def hapus_revisi(self):
+        if self.revisi_gagal:
+            raise self.revisi_gagal
+        self.revisi_n += 1
+        return 0
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +52,7 @@ def env(monkeypatch):
     monkeypatch.setattr(api, "_skd_drive_info", drive.info)
     monkeypatch.setattr(api, "_skd_drive_unduh", drive.unduh)
     monkeypatch.setattr(api, "_skd_drive_tulis", drive.tulis)
+    monkeypatch.setattr(api, "_skd_drive_hapus_revisi", drive.hapus_revisi)
     monkeypatch.setattr(api, "_skd_simpanan", {"versi": None, "isi": None})
     monkeypatch.setattr(api, "_ssbi_padanan", api.ssbi_jadwal_service.Padanan(
         [("RSD Mawar", "0189R001"), ("MELATI LUMAJANG, RSUD", "1330R002")]))
@@ -116,8 +123,10 @@ def test_admin_download_all_hospitals(env):
     res = call("GET", "/api/v1/surat-kontrol-detail/detail?bulan=2026-11&jenis=semua&status=semua")
     assert res.status_code == 200 and res.headers["cache-control"] == "no-store"
     assert 'filename="Detail_Surat_Kontrol_November_2026_Semua.xlsx"' in res.headers["content-disposition"]
-    assert len(_rows(res)) == 2
+    rows = _rows(res)
+    assert {(r[1], r[5]) for r in rows} == {(sep(k), sep(k, 2)) for k in ("0189R001", "1330R002")}
     assert written[-1]["action"] == "GET /api/v1/surat-kontrol-detail/detail" and "baris=2" in written[-1]["target"]
+    assert "Z9999" not in str(written)  # audit unggah dan unduh tanpa nomor
 
 
 def test_officer_gets_only_own_rows_and_parameter_is_ignored(env):
@@ -126,7 +135,7 @@ def test_officer_gets_only_own_rows_and_parameter_is_ignored(env):
     res = call("GET", "/api/v1/surat-kontrol-detail/detail?bulan=2026-11&jenis=semua&status=semua&faskes=1330R002",
                roles=["Petugas RS"], sub="auth0|petugas-mawar")
     rows = _rows(res)
-    assert res.status_code == 200 and {r[1] for r in rows} == {"0189R001"}
+    assert res.status_code == 200 and {r[1][:8] for r in rows} == {"0189R001"}
     assert "RSD_Mawar" in res.headers["content-disposition"]
 
 
@@ -211,7 +220,6 @@ def test_all_types_with_only_outpatient_rows_is_labelled_outpatient(env):
     assert 'filename="Detail_Surat_Kontrol_November_2026_RJ.xlsx"' in res.headers["content-disposition"]
     ws = load_workbook(io.BytesIO(res.content)).active
     assert "Rawat jalan" in ws["A2"].value  # judul SAPA, huruf besar sama dengan label filter (review Kim)
-    assert ws["D6"].value == "Rawat Jalan"  # nilai kolom tetap seperti tulisan SSBI
 
 
 
@@ -223,3 +231,91 @@ def test_upload_without_month_choice_reports_and_audits_months(env):
     assert "bulan=2026-10,2026-11" in written[-1]["target"]
     assert unggah(call, raw=csv(okt, *BAIK)).status_code == 200
     assert unggah(call, "periksa", raw=csv(BAIK[0])).json()["ada"] == ["2026-11"]
+
+
+# --- Syarat QA 2026-12-28: audit unduhan menyebut faskes; revisi lama Drive dihapus setelah ditimpa. Nilai palsu. ---
+
+@pytest.mark.parametrize("q,roles,sub,faskes", [("", ("admin",), "auth0|ceo", "semua"),
+                                                ("&faskes=1330R002", ("admin",), "auth0|ceo", "1330R002"),
+                                                ("&faskes=1330R002", ["Petugas RS"], "auth0|petugas-mawar", "0189R001")])
+def test_download_audit_names_hospital_scope_without_numbers(env, q, roles, sub, faskes):
+    _, _, call, written = env
+    unggah(call)
+    res = call("GET", f"/api/v1/surat-kontrol-detail/detail?bulan=2026-11&jenis=semua&status=semua{q}", roles=roles, sub=sub)
+    assert res.status_code == 200
+    assert f"faskes={faskes} " in written[-1]["target"] and "Z9999" not in written[-1]["target"]
+
+
+def test_integrate_deletes_old_drive_revisions_and_audits_it(env):
+    _, drive, call, written = env
+    assert unggah(call).status_code == 200 and drive.revisi_n == 1
+    assert "revisi_lama=dihapus" in written[-1]["target"]
+
+
+@pytest.mark.parametrize("galat", [RuntimeError("x"), ValueError("y")])
+def test_revision_cleanup_failure_keeps_upload_and_is_audited(env, galat):
+    api, drive, call, written = env
+    drive.revisi_gagal = galat
+    res = unggah(call)
+    assert res.status_code == 200 and drive.tulis_n == 1
+    assert "revisi_lama=gagal" in written[-1]["target"]
+
+
+def test_partial_revision_cleanup_is_audited(env, monkeypatch):
+    api, _, call, written = env
+    monkeypatch.setattr(api, "_skd_drive_hapus_revisi", lambda: 2)
+    assert unggah(call).status_code == 200
+    assert "revisi_lama=gagal" in written[-1]["target"]
+
+
+# --- Review 2026-12-28: retensi 3 bulan ditegakkan tanpa menunggu unggahan baru (bulan lama berisi nomor SEP). ---
+
+def _simpan_dengan_bulan_lama(drive):
+    from datetime import date
+    from api import surat_kontrol_detail_service as dt
+    agu = ["0189R001", "RSD Mawar", "RJ", "INT", "2026-08-03", "2026-08-03", "eq", sep("0189R001", 7), sep("0189R001", 8)]
+    nov = ["0189R001", "RSD Mawar", "RJ", "INT", "2026-11-03", "2026-11-03", "eq", sep("0189R001"), sep("0189R001", 2)]
+    drive.isi = dt.simpanan_baru(dt.simpanan_baru(None, [agu], {}, date(2026, 10, 5)), [nov], {}, date(2026, 10, 5))
+    drive.versi = "lama"
+    return dt
+
+
+def test_expired_months_are_removed_from_drive_when_months_are_listed(env):
+    _, drive, call, _ = env
+    dt = _simpan_dengan_bulan_lama(drive)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"]
+    assert drive.tulis_n == 1 and drive.revisi_n == 1
+    assert sorted(dt.baca_simpanan(drive.isi)["bulan"]) == ["2026-11"] and sep("0189R001", 7).encode() not in gzip.decompress(drive.isi)
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200 and drive.tulis_n == 1  # sekali saja
+
+
+def test_nothing_is_written_when_no_month_is_expired(env):
+    _, drive, call, _ = env
+    unggah(call)
+    n = drive.tulis_n
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200 and drive.tulis_n == n
+
+
+def test_trim_is_skipped_while_an_upload_holds_the_lock(env, monkeypatch):
+    import contextlib
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+
+    @contextlib.asynccontextmanager
+    async def sibuk(kunci=None):
+        yield False
+    monkeypatch.setattr(api, "_ssbi_kunci", sibuk)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan", roles=["Petugas RS"], sub="auth0|petugas-mawar")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"] and drive.tulis_n == 0
+
+
+def test_trim_failure_still_lists_active_months(env, monkeypatch):
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+
+    def rusak(*a, **kw):
+        raise api.drive_ssbi.DriveGagal("tulis")
+    monkeypatch.setattr(api, "_skd_drive_tulis", rusak)
+    res = call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"]

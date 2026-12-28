@@ -1,9 +1,9 @@
 """Detail SRK per SEP untuk "Download Detail" Monitoring Surat Kontrol (versi 1, keputusan CEO 2026-11-19).
 
-Sumber: view SSBI 1310_YANFASKES_SRK_FKRTL/SuratKontrolSEP. Syarat Clara (butir 0, menunggu DPO):
-Nomor SEP dan Nomor Surat Kontrol TIDAK pernah sampai ke server. Browser admin mengambil kode PPK dari
-8 karakter awal Nomor SEP lalu membuang kedua kolom nomor; server menolak kolom nomor dan sel apa pun
-yang berpola nomor. Hanya status tidak sesuai (= SEP, > SEP). Retensi 3 bulan. Semua regex digit ASCII.
+Sumber: view SSBI 1310_YANFASKES_SRK_FKRTL/SuratKontrolSEP. Perintah CEO 2026-12-28 menggantikan syarat butir 0
+(2026-11-19): Nomor SEP dan Nomor Surat Kontrol kini disimpan dan ikut diunduh. Keduanya hanya boleh ada di kolomnya
+sendiri dengan pola persis; sel lain tetap ditolak bila mirip nomor. Kode PPK tetap dari 8 karakter awal Nomor SEP.
+Nomor tidak pernah masuk log, audit, atau pesan galat. Hanya status tidak sesuai (= SEP, > SEP). Retensi 3 bulan.
 """
 import csv
 import gzip
@@ -24,9 +24,10 @@ RETENSI_BULAN = 3
 _BLOK = 64 * 1024
 
 KEPALA = ("kode_ppk", "Jenis Pelayanan", "Kode Poli Tujuan SEP", "Day, Month, Year of Tgl SEP",
-          "Day, Month, Year of Tgl Terbit Kontrol", "Nama Faskes", "Status Surat Kontrol")
-KOLOM = ("Kabupaten", "Kode PPK", "Nama Faskes", "Jenis Pelayanan", "Poli Tujuan SEP", "Tanggal SEP",
-         "Tanggal Terbit Surat Kontrol", "Selisih (hari)", "Status")
+          "Day, Month, Year of Tgl Terbit Kontrol", "Nama Faskes", "Status Surat Kontrol", "Nomor SEP", "Nomor Surat Kontrol")
+# Urutan kolom unduhan sesuai perintah CEO 2026-12-28.
+KOLOM = ("Nama Faskes", "Nomor SEP", "Tgl Terbit Surat Kontrol", "Tgl SEP", "Poli Tujuan SEP", "Nomor Surat Kontrol",
+         "Status Surat Kontrol")
 STATUS = {"Tanggal Terbit Kontrol Sama Dengan Tanggal SEP": "eq", "Tanggal Terbit Kontrol Lebih Besar Tanggal SEP": "gt"}
 LABEL_STATUS = {"eq": "Surkon = SEP", "gt": "Surkon > SEP"}
 JENIS = {"Rawat Jalan": "RJ", "Rawat Inap": "RI"}
@@ -156,8 +157,6 @@ def periksa_csv(raw: bytes, padanan: Dict[str, Set[str]], hari_ini: date) -> Has
         raise BerkasDitolak("Berkas CSV tidak terbaca. Unduh ulang dari SSBI.") from None
     if not kepala:
         raise BerkasDitolak("Berkas tidak berisi baris data.")
-    if any("nomor" in normalkan_sel(h).casefold() for h in kepala):
-        raise BerkasDitolak("Kiriman masih memuat kolom nomor SEP atau nomor surat kontrol. Unggah lewat halaman Integrasi data.")
     if tuple(kepala) != KEPALA:
         raise BerkasDitolak("Kolom berkas tidak sesuai view SSBI Surat Kontrol = SEP.")
     milik: Dict[str, str] = {n: k for k, nama in padanan.items() for n in nama}
@@ -178,11 +177,15 @@ def periksa_csv(raw: bytes, padanan: Dict[str, Set[str]], hari_ini: date) -> Has
             for k, c in zip(KEPALA, sel):
                 if len(c) > BATAS_SEL:
                     raise _galat(nomor, k, f"isi lebih dari {BATAS_SEL} karakter")
-                if mirip_nomor(c):
-                    raise BerkasDitolak(f"Baris {nomor} memuat pola nomor SEP atau nomor surat kontrol. Nomor harus dibuang di browser; tidak ada data yang diubah.")
-            kode, jenis, poli, t_sep, t_terbit, nama, status = sel
+            if any(mirip_nomor(c) for c in sel[:7]):
+                raise BerkasDitolak(f"Baris {nomor} memuat pola nomor SEP atau nomor surat kontrol di luar kolom nomor. Tidak ada data yang diubah.")
+            kode, jenis, poli, t_sep, t_terbit, nama, status, sep, srk = sel
             if not _RE_KODE.fullmatch(kode) or kode[:4] not in PREFIKS_KC:
                 raise _galat(nomor, "kode PPK", "bukan kode PPK FKRTL KC Jember")
+            if not _RE_NOMOR.fullmatch(sep) or sep[:8] != kode:
+                raise _galat(nomor, "Nomor SEP", "harus 19 karakter pola nomor SEP dengan 8 karakter awal sama dengan kode PPK")
+            if not _RE_NOMOR.fullmatch(srk):
+                raise _galat(nomor, "Nomor Surat Kontrol", "harus 19 karakter pola nomor surat kontrol")
             n = norm(nama)
             if kode in padanan:
                 if n not in padanan[kode]:
@@ -204,7 +207,7 @@ def periksa_csv(raw: bytes, padanan: Dict[str, Set[str]], hari_ini: date) -> Has
             ring = per_bulan.setdefault(a[:7], {"baris": 0, "RJ": {"eq": 0, "gt": 0}, "RI": {"eq": 0, "gt": 0}})
             ring["baris"] += 1
             ring[j][s] += 1
-            hasil.append([kode, nama, j, poli, a, b, s])
+            hasil.append([kode, nama, j, poli, a, b, s, sep, srk])
     except csv.Error:
         raise BerkasDitolak("Berkas CSV tidak terbaca. Unduh ulang dari SSBI.") from None
     if not hasil:
@@ -265,11 +268,6 @@ def saring(baris: Iterable[List[str]], jenis: str, status: str, kode: Optional[s
             and (kode is None or b[0] == kode)]
 
 
-def _kab(kode: str, kabupaten: Dict[str, str]) -> str:
-    kab = re.sub(r"^kab(upaten)?\.?\s*", "", (kabupaten.get(kode) or PREFIKS_KC.get(kode[:4], "")).strip(), flags=re.I)
-    return kab.title() if kab else "-"
-
-
 def aman(nilai: str) -> str:
     if nilai.startswith(_AWALAN_FORMULA) and not _RE_ANGKA.fullmatch(nilai):
         return "'" + nilai
@@ -288,7 +286,7 @@ def nama_berkas(bulan: str, jenis: str, rs: Optional[str]) -> str:
     return "_".join(bagian) + ".xlsx"
 
 
-def buat_xlsx(baris: List[List[str]], bulan: str, jenis: str, rs: Optional[str], kabupaten: Dict[str, str]) -> bytes:
+def buat_xlsx(baris: List[List[str]], bulan: str, jenis: str, rs: Optional[str]) -> bytes:
     import xlsxwriter
 
     keluar = io.BytesIO()
@@ -301,24 +299,27 @@ def buat_xlsx(baris: List[List[str]], bulan: str, jenis: str, rs: Optional[str],
     tgl = buku.add_format({"num_format": "dd/mm/yyyy"})
     ws.merge_range(0, 0, 0, len(KOLOM) - 1, "RAHASIA — data pelayanan peserta", rahasia)
     ws.write_string(1, 0, f"Detail Surat Kontrol tidak sesuai, {label_bulan(bulan)}, {LABEL_JENIS[jenis].capitalize()}{', ' + rs if rs else ''}", tebal)
-    ws.write_string(2, 0, "Sumber: SSBI BPJS Kesehatan (1310_YANFASKES_SRK_FKRTL). Tanpa nomor SEP dan nomor surat kontrol.")
+    ws.write_string(2, 0, "Sumber: SSBI BPJS Kesehatan (1310_YANFASKES_SRK_FKRTL).")
+    if any(len(b) < 9 for b in baris):  # bulan yang diunggah sebelum 2026-12-28 tersimpan tanpa nomor
+        ws.write_string(3, 0, "Sebagian baris diunggah sebelum nomor disimpan, jadi nomornya kosong. Admin dapat mengunggah ulang bulan ini.")
     for c, n in enumerate(KOLOM):
         ws.write_string(4, c, n, kepala)
-    urut = sorted(baris, key=lambda b: (_kab(b[0], kabupaten), b[1], b[4], b[3]))
+    urut = sorted(baris, key=lambda b: (b[1], b[4], b[7] if len(b) > 7 else ""))
     for r, b in enumerate(urut, start=5):
-        kode, nama, j, poli, a, t, s = b
-        ws.write_string(r, 0, _kab(kode, kabupaten))
-        ws.write_string(r, 1, kode)
-        ws.write_string(r, 2, aman(nama))
-        ws.write_string(r, 3, LABEL_JENIS[j])
+        _, nama, _, poli, a, t, s, *nomor = b
+        sep, srk = nomor or ("", "")
+        ws.write_string(r, 0, aman(nama))
+        if sep:
+            ws.write_string(r, 1, sep)
+        ws.write_datetime(r, 2, datetime.fromisoformat(t), tgl)
+        ws.write_datetime(r, 3, datetime.fromisoformat(a), tgl)
         ws.write_string(r, 4, aman(poli))
-        ws.write_datetime(r, 5, datetime.fromisoformat(a), tgl)
-        ws.write_datetime(r, 6, datetime.fromisoformat(t), tgl)
-        ws.write_number(r, 7, (date.fromisoformat(t) - date.fromisoformat(a)).days)
-        ws.write_string(r, 8, LABEL_STATUS[s])
+        if srk:
+            ws.write_string(r, 5, srk)
+        ws.write_string(r, 6, LABEL_STATUS[s])
     ws.freeze_panes(5, 0)
     ws.autofilter(4, 0, 4 + len(urut), len(KOLOM) - 1)
-    for c, w in enumerate((12, 11, 34, 14, 14, 12, 14, 10, 14)):
+    for c, w in enumerate((34, 22, 14, 12, 14, 22, 20)):
         ws.set_column(c, c, w)
     buku.close()
     return keluar.getvalue()
