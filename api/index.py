@@ -4963,6 +4963,8 @@ async def surat_kontrol_detail_integrasikan(request: Request, user=Depends(requi
             return versi, surat_kontrol_detail_service.baca_simpanan(baru), bersih
 
         versi, isi, bersih = await run_in_threadpool(_skd_drive, ganti)
+        if not bersih:
+            _skd_rawat["revisi_kotor"] = True  # dicoba lagi oleh _skd_rawat_simpanan
         request.state.audit_detail += f" revisi_lama={'dihapus' if bersih else 'gagal'}"
     with _skd_simpanan_lock:
         _skd_simpanan.update(versi=versi, isi=isi)
@@ -4970,48 +4972,69 @@ async def surat_kontrol_detail_integrasikan(request: Request, user=Depends(requi
 
 
 @app.get("/api/v1/surat-kontrol-detail/status")
-def surat_kontrol_detail_status(user=Depends(require_admin)):
-    return JSONResponse(headers=_NO_STORE, content={"bulan": [_skd_ringkas(b, v) for b, v in _skd_aktif().items()]})
+async def surat_kontrol_detail_status(user=Depends(require_admin)):
+    aktif = await _skd_aktif_dirawat()
+    return JSONResponse(headers=_NO_STORE, content={"bulan": [_skd_ringkas(b, v) for b, v in aktif.items()]})
 
 
-async def _skd_pangkas_kedaluwarsa() -> None:
-    """Retensi 3 bulan tanpa menunggu unggahan baru: bulan kedaluwarsa (berisi nomor SEP) dibuang dari Drive.
+_SKD_JEDA_GAGAL = 600  # detik
+# shortcut: penanda per instance serverless; hilang saat cold start, lalu revisi dibersihkan pada tulis berikutnya.
+_skd_rawat: Dict[str, Any] = {"revisi_kotor": False, "jeda_sampai": 0.0}
 
-    Di bawah kunci integrasi supaya tidak menimpa unggahan yang sedang berjalan. Gagal hanya dicatat di log;
-    bulan itu tetap tidak disajikan (bulan_aktif) dan dicoba lagi pada permintaan berikutnya.
+
+async def _skd_rawat_simpanan(isi: dict) -> None:
+    """Retensi 3 bulan tanpa menunggu unggahan baru (nomor SEP tidak boleh tinggal di Drive).
+
+    Bulan kedaluwarsa dibuang dari berkas, dan revisi lama yang belum terhapus dicoba lagi. Di bawah kunci integrasi
+    supaya tidak menimpa unggahan yang sedang berjalan. Setelah gagal ada jeda 10 menit supaya tiap pembuka halaman
+    tidak mengulang unduh dan tulis penuh; bulan kedaluwarsa tetap tidak disajikan (bulan_aktif).
     """
     from starlette.concurrency import run_in_threadpool
 
-    def pangkas():
-        if _skd_drive_info()["ukuran"] > surat_kontrol_detail_service.BATAS_MENTAH * 2:
-            raise ValueError("berkas detail melebihi batas")
-        lama = _skd_drive_unduh()
-        baru = surat_kontrol_detail_service.simpanan_baru(lama, [], {}, _sk_hari_ini())
-        isi, n_lama = surat_kontrol_detail_service.baca_simpanan(baru), len(surat_kontrol_detail_service.baca_simpanan(lama)["bulan"])
-        if len(isi["bulan"]) == n_lama:
-            return
-        versi, _ = _skd_drive_tulis(baru, {"dipangkas": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00")})
-        with _skd_simpanan_lock:
-            _skd_simpanan.update(versi=versi, isi=isi)
-        sisa = _skd_drive_hapus_revisi()
-        logger.info("Detail SRK: %d bulan kedaluwarsa dibuang, revisi lama gagal dihapus: %d", n_lama - len(isi["bulan"]), sisa)
+    hari = _sk_hari_ini()
+    kedaluwarsa = len(surat_kontrol_detail_service.bulan_aktif(isi, hari)) < len(isi["bulan"])
+    if not (kedaluwarsa or _skd_rawat["revisi_kotor"]) or time.monotonic() < _skd_rawat["jeda_sampai"]:
+        return
+
+    def rawat():
+        if kedaluwarsa:
+            if _skd_drive_info()["ukuran"] > surat_kontrol_detail_service.BATAS_MENTAH * 2:
+                raise ValueError("berkas detail melebihi batas")
+            lama = _skd_drive_unduh()
+            baru = surat_kontrol_detail_service.simpanan_baru(lama, [], {}, hari)
+            isi_baru = surat_kontrol_detail_service.baca_simpanan(baru)
+            n_lama = len(surat_kontrol_detail_service.baca_simpanan(lama)["bulan"])
+            if len(isi_baru["bulan"]) < n_lama:
+                versi, _ = _skd_drive_tulis(baru, {"dipangkas": datetime.now(WIB).strftime("%Y-%m-%dT%H:%M:%S+07:00")})
+                with _skd_simpanan_lock:
+                    _skd_simpanan.update(versi=versi, isi=isi_baru)
+                logger.info("Detail SRK: %d bulan kedaluwarsa dibuang", n_lama - len(isi_baru["bulan"]))
+        if _skd_drive_hapus_revisi():
+            raise RuntimeError("revisi lama belum terhapus")
 
     try:
         async with _ssbi_kunci(_SKD_KUNCI) as dapat:
-            if dapat:
-                await run_in_threadpool(pangkas)
+            if not dapat:
+                return  # unggahan yang sedang berjalan menulis ulang dan membersihkan revisi sendiri
+            await run_in_threadpool(rawat)
+            # Masih di dalam kunci: integrasikan di instance ini tidak bisa menyetel penanda di celah sebelum reset.
+            _skd_rawat.update(revisi_kotor=False, jeda_sampai=0.0)
     except Exception as exc:
-        logger.error("Pangkas bulan kedaluwarsa detail SRK gagal: %s", type(exc).__name__)
+        _skd_rawat.update(revisi_kotor=True, jeda_sampai=time.monotonic() + _SKD_JEDA_GAGAL)
+        logger.error("Perawatan simpanan detail SRK gagal, dicoba lagi setelah jeda: %s", type(exc).__name__)
+
+
+async def _skd_aktif_dirawat() -> Dict[str, dict]:
+    from starlette.concurrency import run_in_threadpool
+
+    isi = await run_in_threadpool(_skd_drive, _skd_isi)
+    await _skd_rawat_simpanan(isi)
+    return surat_kontrol_detail_service.bulan_aktif(isi, _sk_hari_ini())
 
 
 @app.get("/api/v1/surat-kontrol-detail/bulan")
 async def surat_kontrol_detail_bulan(cakupan=Depends(require_skd_unduh)):
-    from starlette.concurrency import run_in_threadpool
-
-    isi = await run_in_threadpool(_skd_drive, _skd_isi)
-    aktif = surat_kontrol_detail_service.bulan_aktif(isi, _sk_hari_ini())
-    if len(aktif) < len(isi["bulan"]):
-        await _skd_pangkas_kedaluwarsa()
+    aktif = await _skd_aktif_dirawat()
     kode = cakupan["kode"]
     tersedia = [b for b, v in aktif.items() if kode is None or any(r[0] == kode for r in v.get("baris") or [])]
     return JSONResponse(headers=_NO_STORE, content={"bulan": tersedia})
