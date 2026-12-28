@@ -53,6 +53,7 @@ def env(monkeypatch):
     monkeypatch.setattr(api, "_skd_drive_unduh", drive.unduh)
     monkeypatch.setattr(api, "_skd_drive_tulis", drive.tulis)
     monkeypatch.setattr(api, "_skd_drive_hapus_revisi", drive.hapus_revisi)
+    monkeypatch.setattr(api, "_skd_rawat", {"revisi_kotor": False, "jeda_sampai": 0.0})
     monkeypatch.setattr(api, "_skd_simpanan", {"versi": None, "isi": None})
     monkeypatch.setattr(api, "_ssbi_padanan", api.ssbi_jadwal_service.Padanan(
         [("RSD Mawar", "0189R001"), ("MELATI LUMAJANG, RSUD", "1330R002")]))
@@ -319,3 +320,64 @@ def test_trim_failure_still_lists_active_months(env, monkeypatch):
     monkeypatch.setattr(api, "_skd_drive_tulis", rusak)
     res = call("GET", "/api/v1/surat-kontrol-detail/bulan")
     assert res.status_code == 200 and res.json()["bulan"] == ["2026-11"]
+
+
+# --- Catatan QA PR #124: retensi Drive tetap ditegakkan saat penghapusan atau tulis gagal. Nilai palsu. ---
+
+def test_status_page_also_trims_expired_months(env):
+    _, drive, call, _ = env
+    dt = _simpan_dengan_bulan_lama(drive)
+    res = call("GET", "/api/v1/surat-kontrol-detail/status")
+    assert res.status_code == 200 and [b["bulan"] for b in res.json()["bulan"]] == ["2026-11"]
+    assert drive.tulis_n == 1 and sorted(dt.baca_simpanan(drive.isi)["bulan"]) == ["2026-11"]
+
+
+def test_failed_revision_cleanup_is_retried_until_clean(env):
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+    drive.revisi_gagal = RuntimeError("x")
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200 and drive.tulis_n == 1
+    assert api._skd_rawat["revisi_kotor"] is True
+    drive.revisi_gagal = None
+    api._skd_rawat["jeda_sampai"] = 0.0  # jeda selesai
+    assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200
+    assert drive.revisi_n == 1 and drive.tulis_n == 1 and api._skd_rawat["revisi_kotor"] is False  # hanya revisi, tanpa tulis ulang
+    call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert drive.revisi_n == 1  # sudah bersih, tidak diulang
+
+
+def test_failed_upload_cleanup_marks_revisions_for_retry(env):
+    api, drive, call, _ = env
+    drive.revisi_gagal = RuntimeError("x")
+    assert unggah(call).status_code == 200 and api._skd_rawat["revisi_kotor"] is True
+    drive.revisi_gagal = None
+    call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert drive.revisi_n == 1 and api._skd_rawat["revisi_kotor"] is False
+
+
+def test_failure_backs_off_before_retrying(env, monkeypatch):
+    api, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+    coba = []
+
+    def rusak(*a, **kw):
+        coba.append(1)
+        raise api.drive_ssbi.DriveGagal("tulis")
+    monkeypatch.setattr(api, "_skd_drive_tulis", rusak)
+    for _ in range(3):
+        assert call("GET", "/api/v1/surat-kontrol-detail/bulan").status_code == 200
+    assert len(coba) == 1 and api._skd_rawat["jeda_sampai"] > api.time.monotonic() + 500
+    api._skd_rawat["jeda_sampai"] = 0.0
+    call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    assert len(coba) == 2
+
+
+def test_failure_is_logged_as_error_without_numbers(env, monkeypatch, caplog):
+    import logging
+    _, drive, call, _ = env
+    _simpan_dengan_bulan_lama(drive)
+    drive.revisi_gagal = RuntimeError(sep("0189R001", 7))
+    with caplog.at_level(logging.ERROR, logger="sapa-api"):
+        call("GET", "/api/v1/surat-kontrol-detail/bulan")
+    pesan = [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR]
+    assert pesan and "Z9999" not in " ".join(pesan)
