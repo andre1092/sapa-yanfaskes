@@ -16,6 +16,16 @@ export function bolehMelakukan(peran: string | null | undefined, aksi: Aksi): bo
   return (PERINGKAT[peran || ''] || 0) >= MINIMUM[aksi];
 }
 
+/** Unduhan tanpa kunci RS: Admin ke atas dan Staf Internal; Petugas RS dikunci ke RS-nya sendiri. */
+export function unduhSemuaRs(peran: string | null | undefined): boolean {
+  return peran === 'Staf Internal' || (PERINGKAT[peran || ''] || 0) >= MINIMUM.sinkron;
+}
+
+/** Akun yang dibuat Super Admin di SAPA: wajib ganti sandi awal dan status nonaktif dicek sebelum menu tampil. */
+export function akunDikelolaSapa(peran: string | null | undefined): boolean {
+  return peran === 'Petugas RS' || peran === 'Staf Internal';
+}
+
 export function menuBoleh(menu: string, peran: string | null | undefined): boolean {
   if (MENU_HANYA_PETUGAS.has(menu)) return peran === 'Petugas RS';
   if (peran === 'Petugas RS' && MENU_TERTUTUP_PETUGAS.has(menu)) return false;

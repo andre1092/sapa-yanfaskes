@@ -440,6 +440,9 @@ def _forbid(request: Request, minimum: str):
     raise HTTPException(status_code=403, detail=FORBIDDEN_DETAIL)
 
 
+_REFRESH_SALAH = ("", "0", "false", "no", "off", "f", "n")
+
+
 def require_role(minimum: str):
     needed = ROLE_RANK[minimum]
 
@@ -448,7 +451,9 @@ def require_role(minimum: str):
         if role_rank(claims) < needed:
             _forbid(request, minimum)
         # Memuat ulang data dari sumber dihitung sebagai sinkronisasi (Admin ke atas).
-        if request.query_params.get("refresh", "").lower() in ("1", "true", "yes") and role_rank(claims) < ROLE_RANK["admin"]:
+        # Setiap ejaan selain "salah" dihitung sinkron: FastAPI juga membaca on/t/y (huruf besar juga) sebagai benar.
+        minta_sinkron = any(v.strip().lower() not in _REFRESH_SALAH for v in request.query_params.getlist("refresh"))
+        if minta_sinkron and role_rank(claims) < ROLE_RANK["admin"]:
             _forbid(request, "admin")
         _cek_wajib_ganti_sandi(request, claims)
         return claims

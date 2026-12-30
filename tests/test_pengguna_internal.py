@@ -10,6 +10,8 @@ from test_api_auth import load_api
 
 STAF = ["Staf Internal"]
 SUB = "auth0|staf"
+SA = ["super_admin"]
+CEO = "auth0|ceo"
 
 
 class FakeAuth0(dasar.FakeAuth0):
@@ -87,6 +89,19 @@ def test_akun_keliru_berperan_staf_dan_petugas_gagal_tertutup(api):
     assert res.status_code == 403 and res.json() == {"detail": api.pengguna_service.PESAN_NONAKTIF}
 
 
+@pytest.mark.parametrize("roles,sub", [(STAF, SUB), (["viewer"], CEO), (dasar.PETUGAS, "auth0|petugas")])
+@pytest.mark.parametrize("nilai", ["on", "ON", "t", "Y", "yes", "True", "1"])
+def test_sinkron_paksa_ditolak_untuk_semua_ejaan_benar(api, roles, sub, nilai):
+    # FastAPI membaca on/t/y (huruf besar juga) sebagai benar; penjaga harus menolak semua ejaan itu.
+    assert call(api, "GET", f"/api/v1/fkrtl-antrol-stats?refresh={nilai}", roles, sub=sub).status_code == 403
+    assert call(api, "GET", f"/api/v1/fkrtl-antrol-stats?refresh=0&refresh={nilai}", roles, sub=sub).status_code == 403
+
+
+@pytest.mark.parametrize("nilai", ["0", "false", "no", "off", "f", "n", ""])
+def test_refresh_bernilai_salah_tetap_boleh(api, nilai):
+    assert call(api, "GET", f"/api/v1/fkrtl-antrol-stats?refresh={nilai}").status_code not in (401, 403)
+
+
 def test_unduhan_staf_tidak_dikunci_ke_satu_rs(api):
     # Petugas RS tanpa kode PPK ditolak (gagal tertutup); staf tidak punya kode PPK dan tetap boleh semua RS.
     api.fake.users["auth0|petugas"]["app_metadata"]["kode_ppk"] = ""
@@ -128,8 +143,6 @@ def test_label_peran_di_riwayat_aktivitas(api):
 
 
 # --- Menu Pengguna Internal (Super Admin) ---
-SA = ["super_admin"]
-CEO = "auth0|ceo"
 
 
 @pytest.mark.parametrize("roles", [["viewer"], ["admin"], STAF, dasar.PETUGAS])

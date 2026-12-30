@@ -17,8 +17,9 @@ export function mapAuth0User(user: User, rolesClaim?: string): AuthUser | null {
     : roles.some(value => ['admin', 'Admin'].includes(value)) ? 'Admin'
     // Akun rumah sakit hanya mendapat peran Petugas RS bila tidak punya peran lain.
     : roles.some(value => ['viewer', 'Viewer'].includes(value)) ? 'viewer'
-    // Staf Internal bersama Petugas RS adalah salah atur; server menolak unduhan dan FKTP, jadi tampil sebagai viewer.
-    : roles.some(value => ['staf_internal', 'Staf Internal'].includes(value)) ? (roles.some(value => ['petugas_rs', 'Petugas RS'].includes(value)) ? 'viewer' : 'Staf Internal')
+    // Staf Internal bersama Petugas RS adalah salah atur: tetap Staf Internal supaya gerbang sandi awal dan nonaktif
+    // tampil; server menolak unduhan dan FKTP akun itu (gagal tertutup).
+    : roles.some(value => ['staf_internal', 'Staf Internal'].includes(value)) ? 'Staf Internal'
     : roles.some(value => ['petugas_rs', 'Petugas RS'].includes(value)) ? 'Petugas RS' : 'viewer';
   return {
     id: user.sub, sub: user.sub, username: user.nickname || user.email || user.sub,

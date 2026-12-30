@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = await readFile(new URL('./izinPeran.ts', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } });
-const { bolehMelakukan, menuBoleh } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
+const { bolehMelakukan, menuBoleh, unduhSemuaRs, akunDikelolaSapa } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString('base64')}`);
 
 test('matriks peran yang disetujui CEO', () => {
   const harapan = {
@@ -79,4 +79,11 @@ test('Staf Internal: lihat FKTP dan FKRTL, unduh FKRTL semua RS, tanpa sinkron d
 test('menu Pengguna Internal hanya untuk Super Admin', () => {
   assert.equal(menuBoleh('Pengguna Internal', 'Super Admin'), true);
   for (const peran of ['Admin', 'viewer', 'Petugas RS', 'Staf Internal']) assert.equal(menuBoleh('Pengguna Internal', peran), false, peran);
+});
+
+test('unduhan tanpa kunci RS dan gerbang akun dikelola SAPA', () => {
+  const semua = { 'Super Admin': true, Admin: true, 'Staf Internal': true, 'Petugas RS': false, viewer: false, '': false };
+  for (const [peran, boleh] of Object.entries(semua)) assert.equal(unduhSemuaRs(peran), boleh, peran);
+  const dikelola = { 'Petugas RS': true, 'Staf Internal': true, viewer: false, Admin: false, 'Super Admin': false, '': false };
+  for (const [peran, boleh] of Object.entries(dikelola)) assert.equal(akunDikelolaSapa(peran), boleh, peran);
 });

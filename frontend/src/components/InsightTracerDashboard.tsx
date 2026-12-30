@@ -11,7 +11,7 @@ import { FloatingSidebar } from './ui/FloatingSidebar';
 import { HeroUIAssistant } from './HeroUIAssistant';
 import { useThemeStore } from '../store/themeStore';
 import { useAuthStore } from '../store/authStore';
-import { menuBoleh } from '../lib/izinPeran';
+import { akunDikelolaSapa, menuBoleh } from '../lib/izinPeran';
 import { menuTersedia, pesanMenuTidakTersedia, saringBagianMenu } from '../lib/fiturMode';
 import { useSession } from '../auth/useSession';
 import { namaTampilan, peranTampilan } from '../lib/namaTampilan';
@@ -129,7 +129,7 @@ export const InsightTracerDashboard: React.FC = () => {
   // Petugas RS dan Staf Internal yang masih memakai sandi awal harus menggantinya sebelum menu SAPA tampil. Status ini
   // dibaca dari layanan akun lama, jadi pemeriksaan hanya berjalan di mode lama (mode bff belum punya akun ini).
   const petugasRs = user?.role === 'Petugas RS' && mode !== 'bff';
-  const akunDikelola = (petugasRs || user?.role === 'Staf Internal') && mode !== 'bff';
+  const akunDikelola = akunDikelolaSapa(user?.role) && mode !== 'bff';
   const statusAkun = useQuery<{ wajib_ganti_sandi: boolean; nonaktif?: boolean }, Error>({
     queryKey: ['akun-status', user?.id],
     queryFn: async ({ signal }) => (await apiClient.get('/api/v1/akun/status', { signal, timeout: 20000 })).data,

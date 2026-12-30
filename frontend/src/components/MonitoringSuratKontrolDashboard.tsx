@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Typography, useMediaQuery } from '@mui/material';
 import { toJpeg } from 'html-to-image';
 import MainCard from '../berry/MainCard';
+import { unduhSemuaRs } from '../lib/izinPeran';
 import { apiClient } from '../lib/apiClient';
 import { useAuthStore } from '../store/authStore';
 import { KerangkaMemuat } from './ui/KerangkaMemuat';
@@ -241,7 +242,7 @@ function Isi({ d, kodeRs, namaRs, status, jenis, bulan, sampai, hp, petugas, pen
 export function MonitoringSuratKontrolDashboard() {
   const { user } = useAuthStore();
   const admin = user?.role === 'Admin' || user?.role === 'Super Admin';
-  const unduhSemuaRs = admin || user?.role === 'Staf Internal';
+  const semuaRs = unduhSemuaRs(user?.role);
   const [bulan, setBulan] = useState('');
   const [rs, setRs] = useState('');
   const [status, setStatus] = useState<PilihanStatus>('semua');
@@ -327,7 +328,7 @@ export function MonitoringSuratKontrolDashboard() {
         {dataBulan && <p className="sk-data-per">Data SEP sampai <strong>{tanggalSampai(dataBulan.sampai)}</strong> · sumber BI BPJS Kesehatan</p>}
       </div>
       {props && <span className="flex flex-wrap items-start gap-2">
-        {(unduhSemuaRs || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} kodeAkun={unduhSemuaRs ? '' : r?.rs?.kode || ''} />}
+        {(semuaRs || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} kodeAkun={semuaRs ? '' : r?.rs?.kode || ''} />}
         <span>
         <button type="button" className="sapa-button sapa-button-secondary" onClick={() => setJpeg('menyiapkan')} disabled={!d || jpeg === 'menyiapkan'} aria-busy={jpeg === 'menyiapkan'}>
           {jpeg === 'menyiapkan' ? 'Menyiapkan JPEG…' : 'Unduh JPEG'}</button>
