@@ -13,6 +13,7 @@ const LABEL_PERAN: Record<string, string> = {
   Admin: 'Admin',
   'Super Admin': 'Super Admin',
   'Petugas RS': 'Petugas RS',
+  'Staf Internal': 'Staf Internal',
 };
 
 export function peranTampilan(role: string | null | undefined): string {

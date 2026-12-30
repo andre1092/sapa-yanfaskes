@@ -110,3 +110,14 @@ test('tujuan login ulang dikenali di halaman yang sama, meski alamatnya berakhir
   for (const jalur of ['/home', '/', '/pengguna-fkrtl-lain']) assert.equal(tujuanDiHalamanIni(tujuan, jalur), false, jalur);
   assert.equal(tujuanDiHalamanIni(null, '/pengguna-fkrtl'), false);
 });
+
+test('peran Staf Internal dari token dan sesi cookie', () => {
+  const klaim = 'https://sapa.example/roles';
+  const peran = roles => mapAuth0User({ sub: 'auth0|x', [klaim]: roles }, klaim).role;
+  assert.equal(peran(['Staf Internal']), 'Staf Internal');
+  assert.equal(peran(['staf_internal']), 'Staf Internal');
+  // Sama dengan server: peran lain yang lebih luas menang, dan Staf Internal bersama viewer menjadi viewer.
+  assert.equal(peran(['Staf Internal', 'Admin']), 'Admin');
+  assert.equal(peran(['Staf Internal', 'viewer']), 'viewer');
+  assert.equal(mapSesiBff({ masuk: true, peran: 'staf_internal', nama: 'Staf' }).role, 'Staf Internal');
+});

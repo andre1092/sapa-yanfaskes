@@ -241,6 +241,7 @@ function Isi({ d, kodeRs, namaRs, status, jenis, bulan, sampai, hp, petugas, pen
 export function MonitoringSuratKontrolDashboard() {
   const { user } = useAuthStore();
   const admin = user?.role === 'Admin' || user?.role === 'Super Admin';
+  const unduhSemuaRs = admin || user?.role === 'Staf Internal';
   const [bulan, setBulan] = useState('');
   const [rs, setRs] = useState('');
   const [status, setStatus] = useState<PilihanStatus>('semua');
@@ -326,7 +327,7 @@ export function MonitoringSuratKontrolDashboard() {
         {dataBulan && <p className="sk-data-per">Data SEP sampai <strong>{tanggalSampai(dataBulan.sampai)}</strong> · sumber BI BPJS Kesehatan</p>}
       </div>
       {props && <span className="flex flex-wrap items-start gap-2">
-        {(admin || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} kodeAkun={admin ? '' : r?.rs?.kode || ''} />}
+        {(unduhSemuaRs || user?.role === 'Petugas RS') && <TombolDownloadDetail bulan={bulanAktif} jenis={jenis} status={status} kodeRs={kodeRs} kodeAkun={unduhSemuaRs ? '' : r?.rs?.kode || ''} />}
         <span>
         <button type="button" className="sapa-button sapa-button-secondary" onClick={() => setJpeg('menyiapkan')} disabled={!d || jpeg === 'menyiapkan'} aria-busy={jpeg === 'menyiapkan'}>
           {jpeg === 'menyiapkan' ? 'Menyiapkan JPEG…' : 'Unduh JPEG'}</button>
