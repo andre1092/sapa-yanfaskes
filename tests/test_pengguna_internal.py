@@ -51,7 +51,7 @@ def call(api, method, path, roles=STAF, sub=SUB, body=None):
 
 # --- Hak peran ---
 UNDUH = ["/api/v1/fkrtl-export?type=faskes", "/api/v1/ssbi-jadwal/bulan", "/api/v1/surat-kontrol-detail/bulan"]
-TERLARANG = [("GET", "/api/v1/fktp-antrol-stats"), ("GET", "/api/v1/fkrtl-antrol-stats?refresh=true"),
+TERLARANG = [("GET", "/api/v1/fkrtl-antrol-stats?refresh=true"), ("GET", "/api/v1/fktp-antrol-stats?refresh=true"),
              ("POST", "/api/v1/ssbi-jadwal/periksa"), ("POST", "/api/v1/ssbi-jadwal/integrasikan"), ("GET", "/api/v1/ssbi-jadwal/status"),
              ("POST", "/api/v1/surat-kontrol/integrasikan"), ("GET", "/api/v1/surat-kontrol/status"),
              ("POST", "/api/v1/surat-kontrol-detail/integrasikan"), ("GET", "/api/v1/surat-kontrol-detail/status"),
@@ -66,8 +66,25 @@ def test_staf_boleh_melihat_dan_mengunduh_data_fkrtl(api, roles, path):
 
 
 @pytest.mark.parametrize("method,path", TERLARANG)
-def test_staf_ditolak_di_fktp_sinkron_unggah_dan_administrasi(api, method, path):
+def test_staf_ditolak_di_sinkron_unggah_dan_administrasi(api, method, path):
     assert call(api, method, path).status_code == 403
+
+
+@pytest.mark.parametrize("roles", [STAF, ["staf_internal"]])
+def test_staf_boleh_melihat_data_fktp(api, roles):
+    # Keputusan CEO 2026-12-30: "Boleh lihat FKTP". Data FKTP hanya punya endpoint lihat, tanpa unduhan.
+    assert call(api, "GET", "/api/v1/fktp-antrol-stats", roles).status_code not in (401, 403)
+    assert call(api, "GET", "/api/v1/fktp-antrol-stats", dasar.PETUGAS, sub="auth0|petugas").status_code == 403
+
+
+def test_akun_keliru_berperan_staf_dan_petugas_gagal_tertutup(api):
+    dua = ["Staf Internal", "Petugas RS"]
+    for path in ["/api/v1/fktp-antrol-stats", "/api/v1/fkrtl-export?type=faskes", "/api/v1/surat-kontrol-detail/bulan"]:
+        assert call(api, "GET", path, dua).status_code == 403, path
+    api.fake.users[SUB]["blocked"] = True
+    api.pengguna_service.lupakan_status()  # status disimpan 30 detik; panggilan di atas sudah mengisinya
+    res = call(api, "GET", "/api/v1/fkrtl-antrol-stats", dua)
+    assert res.status_code == 403 and res.json() == {"detail": api.pengguna_service.PESAN_NONAKTIF}
 
 
 def test_unduhan_staf_tidak_dikunci_ke_satu_rs(api):
@@ -84,6 +101,11 @@ def test_staf_wajib_ganti_sandi_awal_lalu_terbuka(api):
     assert call(api, "GET", "/api/v1/akun/status").json()["wajib_ganti_sandi"] is True
     assert call(api, "POST", "/api/v1/akun/ganti-sandi", body={"sandi_baru": "SandiBaruKuat2026"}).status_code == 200
     assert call(api, "GET", "/api/v1/fkrtl-export?type=faskes").status_code not in (401, 403)
+
+
+def test_staf_yang_sudah_ganti_sandi_diarahkan_ke_lupa_sandi(api):
+    res = call(api, "POST", "/api/v1/akun/ganti-sandi", body={"sandi_baru": "SandiBaruKuat2026"})
+    assert res.status_code == 403 and res.json()["detail"] == api.pengguna_service.PESAN_SUDAH_DIGANTI_STAF
 
 
 def test_staf_nonaktif_ditolak_walau_token_masih_berlaku(api):
@@ -164,6 +186,20 @@ def test_atur_ulang_sandi_staf_mewajibkan_ganti_dan_mengakhiri_sesi(api):
     assert api.pengguna_service.cek_sandi(res.json()["sandi_awal"]) is None
     assert api.fake.users[SUB]["app_metadata"]["wajib_ganti_sandi"] is True
     assert ("DELETE", "/api/v2/users/auth0%7Cstaf/sessions", None) in api.fake.calls
+
+
+@pytest.mark.parametrize("method,path,body", [("POST", "/api/v1/pengguna-internal/auth0%7Cstaf/atur-ulang-sandi", None),
+                                              ("PATCH", "/api/v1/pengguna-internal/auth0%7Cstaf", {"aktif": False})])
+def test_auth0_bermasalah_dijawab_502_bukan_500(api, monkeypatch, method, path, body):
+    asli = api.fake.request
+
+    def gagal(m, p, json=None, params=None):
+        if m == "GET" and p.startswith("/api/v2/users/"):
+            raise api.pengguna_service.Auth0Error(503)
+        return asli(m, p, json, params)
+
+    monkeypatch.setattr(api.fake, "request", gagal)
+    assert call(api, method, path, SA, sub=CEO, body=body).status_code == 502
 
 
 def test_nonaktifkan_staf_mengakhiri_sesi(api):

@@ -378,12 +378,15 @@ def role_rank(claims) -> int:
     return max((ROLE_RANK[_ROLE_NAMES[r]] for r in roles if isinstance(r, str) and r in _ROLE_NAMES), default=0)
 
 
-def _hanya_peran(claims, peran: str) -> bool:
+def _peran_dikenal(claims) -> set:
     roles = claims.get(ROLES_CLAIM) if isinstance(claims, dict) else None
     if not isinstance(roles, list):
-        return False
-    dikenal = {_ROLE_NAMES[r] for r in roles if isinstance(r, str) and r in _ROLE_NAMES}
-    return dikenal == {peran}
+        return set()
+    return {_ROLE_NAMES[r] for r in roles if isinstance(r, str) and r in _ROLE_NAMES}
+
+
+def _hanya_peran(claims, peran: str) -> bool:
+    return _peran_dikenal(claims) == {peran}
 
 
 def petugas_rs_saja(claims) -> bool:
@@ -397,8 +400,10 @@ def staf_internal_saja(claims) -> bool:
 
 
 def _akun_dikelola_sapa(claims) -> bool:
-    """Akun yang dibuat Super Admin di SAPA: sandi awal wajib diganti dan status nonaktif dicek ke Auth0."""
-    return petugas_rs_saja(claims) or staf_internal_saja(claims)
+    """Akun yang dibuat Super Admin di SAPA: sandi awal wajib diganti dan status nonaktif dicek ke Auth0.
+    Akun yang keliru diberi kedua peran ini juga termasuk (gagal tertutup), tetapi tidak boleh mengunduh."""
+    dikenal = _peran_dikenal(claims)
+    return bool(dikenal) and dikenal <= {"petugas_rs", "staf_internal"}
 
 
 def _unduh_semua_rs(claims) -> bool:
@@ -453,10 +458,10 @@ def require_role(minimum: str):
 
 
 def require_viewer_fktp(request: Request):
-    """Data FKTP: viewer ke atas, kecuali akun yang hanya Petugas RS atau Staf Internal."""
+    """Data FKTP: viewer ke atas termasuk Staf Internal (lihat saja, CEO 2026-12-30), kecuali akun Petugas RS."""
     claims = require_viewer(request)
-    if _akun_dikelola_sapa(claims):
-        _forbid(request, "viewer (bukan Petugas RS atau Staf Internal)")
+    if _akun_dikelola_sapa(claims) and "petugas_rs" in _peran_dikenal(claims):
+        _forbid(request, "viewer (bukan Petugas RS)")
     return claims
 
 
@@ -1478,8 +1483,8 @@ def create_pengguna_internal(body: StafBaru, user=Depends(require_super_admin_au
 @app.post("/api/v1/pengguna-internal/{user_id}/atur-ulang-sandi")
 def reset_sandi_pengguna_internal(user_id: str, user=Depends(require_super_admin_auth0)):
     client = _klien_pengguna()
-    _staf_atau_404(client, user_id)
     try:
+        _staf_atau_404(client, user_id)
         sandi = pengguna_service.atur_ulang_sandi(client, user_id)
     except Exception as exc:
         _gagal_auth0(exc)
@@ -1489,8 +1494,8 @@ def reset_sandi_pengguna_internal(user_id: str, user=Depends(require_super_admin
 @app.patch("/api/v1/pengguna-internal/{user_id}")
 def update_pengguna_internal(user_id: str, body: UbahStatusPengguna, user=Depends(require_super_admin_auth0)):
     client = _klien_pengguna()
-    _staf_atau_404(client, user_id)
     try:
+        _staf_atau_404(client, user_id)
         akun = pengguna_service.set_aktif(client, user_id, body.aktif)
     except Exception as exc:
         _gagal_auth0(exc)
@@ -1516,7 +1521,8 @@ def ganti_sandi_akun(body: GantiSandi, user=Depends(require_signed_in_auth0)):
     if status["nonaktif"]:
         raise HTTPException(status_code=403, detail=pengguna_service.PESAN_NONAKTIF)
     if not status["wajib_ganti_sandi"]:
-        raise HTTPException(status_code=403, detail=pengguna_service.PESAN_SUDAH_DIGANTI)
+        raise HTTPException(status_code=403, detail=pengguna_service.PESAN_SUDAH_DIGANTI_STAF if staf_internal_saja(user)
+                            else pengguna_service.PESAN_SUDAH_DIGANTI)
     diatur = status.get("diatur_ulang_pada")
     # Sesi cookie: pembandingnya waktu sesi dibuat, karena iat access token berganti setiap penyegaran.
     masuk_pada = user.get(_KLAIM_SESI_DIBUAT, user.get("iat"))

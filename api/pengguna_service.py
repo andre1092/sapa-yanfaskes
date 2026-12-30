@@ -29,6 +29,7 @@ PESAN_BELUM_SIAP = "Pengelolaan akun belum dikonfigurasi. Hubungi Super Admin."
 PESAN_NONAKTIF = "Akun Anda dinonaktifkan. Hubungi Super Admin."
 PESAN_SESI_LAMA = "Sesi ini dibuka sebelum sandi diatur ulang. Keluar, lalu masuk lagi dengan sandi awal yang baru."
 PESAN_SUDAH_DIGANTI = "Kata sandi awal sudah diganti. Untuk mengganti lagi, minta email setel sandi ke Super Admin."
+PESAN_SUDAH_DIGANTI_STAF = "Kata sandi awal sudah diganti. Untuk mengganti lagi, pakai “Lupa kata sandi?” di halaman masuk."
 # Singkat supaya atur ulang atau nonaktif cepat berlaku juga di instance server lain.
 _TTL_STATUS = 30.0
 _status: dict[str, tuple[float, dict]] = {}

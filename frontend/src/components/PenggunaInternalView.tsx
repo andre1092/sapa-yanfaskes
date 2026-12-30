@@ -28,7 +28,7 @@ export function PenggunaInternalView() {
   const [formTerbuka, setFormTerbuka] = useState(false);
   const [form, setForm] = useState({ nama: '', email: '' });
   const [galatForm, setGalatForm] = useState('');
-  const [sandi, setSandi] = useState<{ judul: string; staf: Staf; sandi: string } | null>(null);
+  const [sandi, setSandi] = useState<{ judul: string; staf: Staf; sandi: string; sesiLamaTerbuka?: boolean } | null>(null);
   const [disalin, setDisalin] = useState(false);
   const [menuAksi, setMenuAksi] = useState<{ anchor: HTMLElement; staf: Staf } | null>(null);
   const [konfirmasi, setKonfirmasi] = useState<Konfirmasi | null>(null);
@@ -41,8 +41,8 @@ export function PenggunaInternalView() {
     onError: error => setGalatForm(pesanGalat(error, 'Akun gagal dibuat. Coba lagi.')),
   });
   const aturUlang = useMutation({
-    mutationFn: async (staf: Staf) => (await apiClient.post<{ sandi_awal: string }>(`${alamat(staf.user_id)}/atur-ulang-sandi`)).data,
-    onSuccess: (hasil, staf) => { setKabar(null); setSandi({ judul: 'Sandi diatur ulang', staf, sandi: hasil.sandi_awal }); void muatUlang(); },
+    mutationFn: async (staf: Staf) => (await apiClient.post<{ sandi_awal: string; sesi_dihapus?: boolean }>(`${alamat(staf.user_id)}/atur-ulang-sandi`)).data,
+    onSuccess: (hasil, staf) => { setKabar(null); setSandi({ judul: 'Sandi diatur ulang', staf, sandi: hasil.sandi_awal, sesiLamaTerbuka: hasil.sesi_dihapus === false }); void muatUlang(); },
     onError: error => setKabar({ jenis: 'error', teks: pesanGalat(error, 'Sandi gagal diatur ulang.') }),
   });
   const ubahAktif = useMutation({
@@ -136,6 +136,7 @@ export function PenggunaInternalView() {
             <Typography component="code" sx={{ flex: 1, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 18, letterSpacing: '0.04em', wordBreak: 'break-all' }}>{sandi.sandi}</Typography>
             <Button size="small" startIcon={<IconCopy size={16} />} onClick={() => void salin()}>{disalin ? 'Tersalin' : 'Salin'}</Button>
           </Stack>
+          {sandi.sesiLamaTerbuka && <Alert severity="warning" sx={{ mt: 2 }}>Sesi lama di browser staf belum bisa diakhiri otomatis. Bila akun diduga dibobol, nonaktifkan akun lalu aktifkan lagi.</Alert>}
           <Alert severity="info" sx={{ mt: 2 }}>Sandi ini hanya tampil sekali. Serahkan ke staf lewat jalur yang aman. Staf wajib mengganti sandi saat masuk pertama.</Alert>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}><Button variant="contained" onClick={() => { setSandi(null); setDisalin(false); }}>Selesai</Button></DialogActions>
@@ -146,7 +147,7 @@ export function PenggunaInternalView() {
       {konfirmasi && <>
         <DialogTitle id="konfirmasi-staf-judul">{konfirmasi.jenis === 'atur-ulang' ? 'Atur ulang sandi awal?' : konfirmasi.jenis === 'nonaktif' ? 'Nonaktifkan akun?' : 'Aktifkan kembali akun?'}</DialogTitle>
         <DialogContent><Typography variant="body2">{konfirmasi.jenis === 'atur-ulang'
-          ? `Sandi ${konfirmasi.staf.nama} saat ini tidak berlaku lagi dan sesi yang masih terbuka diakhiri. Sandi awal baru akan tampil sekali, dan staf wajib menggantinya saat masuk.`
+          ? `Sandi ${konfirmasi.staf.nama} saat ini tidak berlaku lagi dan SAPA mencoba mengakhiri sesi yang masih terbuka. Sandi awal baru akan tampil sekali, dan staf wajib menggantinya saat masuk.`
           : konfirmasi.jenis === 'nonaktif' ? `${konfirmasi.staf.nama} tidak bisa masuk SAPA sampai akunnya diaktifkan kembali.`
           : `${konfirmasi.staf.nama} bisa masuk SAPA lagi dengan sandinya.`}</Typography></DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}><Button onClick={() => setKonfirmasi(null)}>Batal</Button><Button variant="contained" color={konfirmasi.jenis === 'nonaktif' ? 'error' : 'primary'} onClick={jalankanKonfirmasi}>{konfirmasi.jenis === 'atur-ulang' ? 'Atur ulang' : konfirmasi.jenis === 'nonaktif' ? 'Nonaktifkan' : 'Aktifkan'}</Button></DialogActions>

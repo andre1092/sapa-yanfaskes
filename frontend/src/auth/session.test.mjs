@@ -119,5 +119,6 @@ test('peran Staf Internal dari token dan sesi cookie', () => {
   // Sama dengan server: peran lain yang lebih luas menang, dan Staf Internal bersama viewer menjadi viewer.
   assert.equal(peran(['Staf Internal', 'Admin']), 'Admin');
   assert.equal(peran(['Staf Internal', 'viewer']), 'viewer');
+  assert.equal(peran(['Staf Internal', 'Petugas RS']), 'viewer');  // salah atur: server menolak unduhan dan FKTP
   assert.equal(mapSesiBff({ masuk: true, peran: 'staf_internal', nama: 'Staf' }).role, 'Staf Internal');
 });

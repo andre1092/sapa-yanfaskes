@@ -63,15 +63,15 @@ test('menu Pengguna FKRTL hanya untuk Super Admin', () => {
   assert.equal(menuBoleh('Pengguna FKRTL', 'Super Admin'), true);
 });
 
-test('Staf Internal: lihat dan unduh FKRTL semua RS, tanpa FKTP, sinkron, dan Administrasi', () => {
+test('Staf Internal: lihat FKTP dan FKRTL, unduh FKRTL semua RS, tanpa sinkron dan Administrasi', () => {
   assert.equal(bolehMelakukan('Staf Internal', 'lihat'), true);
   assert.equal(bolehMelakukan('Staf Internal', 'ekspor'), true);
   assert.equal(bolehMelakukan('Staf Internal', 'sinkron'), false);
   assert.equal(bolehMelakukan('Staf Internal', 'pengaturan'), false);
-  for (const menu of ['Capaian Kepatuhan FKTP', 'Integration', 'Logs', 'Pengguna FKRTL', 'Pengguna Internal', 'Validation Rules', 'Profil faskes']) {
+  for (const menu of ['Integration', 'Logs', 'Pengguna FKRTL', 'Pengguna Internal', 'Validation Rules', 'Profil faskes']) {
     assert.equal(menuBoleh(menu, 'Staf Internal'), false, menu);
   }
-  for (const menu of ['Home', 'Pemanfaatan Antrol FKRTL', 'Monitoring LARAS', 'Monitoring Surat Kontrol', 'Capaian Kepatuhan FKRTL']) {
+  for (const menu of ['Home', 'Capaian Kepatuhan FKTP', 'Pemanfaatan Antrol FKRTL', 'Monitoring LARAS', 'Monitoring Surat Kontrol', 'Capaian Kepatuhan FKRTL']) {
     assert.equal(menuBoleh(menu, 'Staf Internal'), true, menu);
   }
 });
