@@ -472,6 +472,7 @@ test('rute /siapkan-akun dikenali (garis miring akhir diabaikan) dan dibuka tanp
 
 test('menu: mode bff menyembunyikan Pengguna FKRTL dan menampilkan Pengaturan akun; mode lama sebaliknya', () => {
   assert.equal(fitur.menuTersedia('Pengguna FKRTL', 'bff'), false);
+  assert.equal(fitur.menuTersedia('Pengguna Internal', 'bff'), false);
   assert.equal(fitur.menuTersedia('Pengaturan akun', 'bff'), true);
   assert.equal(fitur.menuTersedia('Logs', 'bff'), true);
   assert.equal(fitur.menuTersedia('Pengguna FKRTL', 'auth0'), true);

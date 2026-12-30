@@ -1,4 +1,4 @@
-"""Akun petugas RS (peran Petugas RS) lewat Auth0 Management API.
+"""Akun petugas RS (peran Petugas RS) dan staf internal (peran Staf Internal) lewat Auth0 Management API.
 
 SAPA tidak menyimpan kata sandi. Sandi awal dibuat acak di server, dikirim ke Auth0, dan hanya
 dikembalikan sekali ke layar Super Admin. Tanda `wajib_ganti_sandi` di app_metadata Auth0
@@ -21,12 +21,15 @@ import requests
 logger = logging.getLogger("sapa-api")
 
 PERAN_PETUGAS = "petugas_rs"
+PERAN_STAF = "staf_internal"
+_ENV_ROLE = {PERAN_PETUGAS: "AUTH0_ROLE_PETUGAS_RS_ID", PERAN_STAF: "AUTH0_ROLE_STAF_INTERNAL_ID"}
 DEFAULT_CONNECTION = "Username-Password-Authentication"
 PESAN_WAJIB_GANTI = "Ganti kata sandi awal Anda terlebih dahulu."
 PESAN_BELUM_SIAP = "Pengelolaan akun belum dikonfigurasi. Hubungi Super Admin."
 PESAN_NONAKTIF = "Akun Anda dinonaktifkan. Hubungi Super Admin."
 PESAN_SESI_LAMA = "Sesi ini dibuka sebelum sandi diatur ulang. Keluar, lalu masuk lagi dengan sandi awal yang baru."
 PESAN_SUDAH_DIGANTI = "Kata sandi awal sudah diganti. Untuk mengganti lagi, minta email setel sandi ke Super Admin."
+PESAN_SUDAH_DIGANTI_STAF = "Kata sandi awal sudah diganti. Untuk mengganti lagi, pakai “Lupa kata sandi?” di halaman masuk."
 # Singkat supaya atur ulang atau nonaktif cepat berlaku juga di instance server lain.
 _TTL_STATUS = 30.0
 _status: dict[str, tuple[float, dict]] = {}
@@ -108,8 +111,8 @@ def get_client() -> Auth0Management | None:
     return _client[1]
 
 
-def role_id() -> str:
-    value = os.environ.get("AUTH0_ROLE_PETUGAS_RS_ID", "").strip()
+def role_id(peran: str = PERAN_PETUGAS) -> str:
+    value = os.environ.get(_ENV_ROLE[peran], "").strip()
     if not value:
         raise PenggunaBelumSiap()
     return value
@@ -192,8 +195,8 @@ def cek_username(username: str) -> str | None:
     return None
 
 
-def _username_dipakai(client) -> set:
-    return {p["username"] for p in daftar_petugas(client) if p.get("username")}
+def _username_dipakai(client, peran: str = PERAN_PETUGAS) -> set:
+    return {p["username"] for p in daftar_petugas(client, peran) if p.get("username")}
 
 
 # --- Status wajib ganti sandi (disimpan sebentar supaya tidak memanggil Auth0 tiap permintaan) ---
@@ -246,25 +249,25 @@ def _ringkas(user: dict) -> dict:
     }
 
 
-def daftar_petugas(client) -> list[dict]:
+def daftar_petugas(client, peran: str = PERAN_PETUGAS) -> list[dict]:
     hasil: list[dict] = []
     for page in range(10):
         users = client.request("GET", "/api/v2/users", params={
-            "q": f'app_metadata.sapa_peran:"{PERAN_PETUGAS}"', "search_engine": "v3", "per_page": 100, "page": page,
+            "q": f'app_metadata.sapa_peran:"{peran}"', "search_engine": "v3", "per_page": 100, "page": page,
             "fields": "user_id,name,email,username,blocked,last_login,created_at,app_metadata", "include_fields": "true",
         })
-        hasil.extend(_ringkas(u) for u in users if (u.get("app_metadata") or {}).get("sapa_peran") == PERAN_PETUGAS)
+        hasil.extend(_ringkas(u) for u in users if (u.get("app_metadata") or {}).get("sapa_peran") == peran)
         if len(users) < 100:
             break
     return hasil
 
 
-def ambil_petugas(client, user_id: str) -> dict | None:
+def ambil_petugas(client, user_id: str, peran: str = PERAN_PETUGAS) -> dict | None:
     try:
         user = client.request("GET", f"/api/v2/users/{quote(user_id, safe='')}")
     except LookupError:
         return None
-    return user if (user.get("app_metadata") or {}).get("sapa_peran") == PERAN_PETUGAS else None
+    return user if (user.get("app_metadata") or {}).get("sapa_peran") == peran else None
 
 
 def buat_tiket_sandi(client, user_id: str) -> str:
@@ -276,15 +279,26 @@ def buat_tiket_sandi(client, user_id: str) -> str:
 
 
 def buat_petugas(client, nama: str, email: str, kode_ppk: str, nama_faskes: str = "") -> tuple[dict, str]:
-    peran = role_id()
+    return _buat_akun(client, nama, email, PERAN_PETUGAS, {"kode_ppk": kode_ppk},
+                      lambda: buat_username(kode_ppk, nama_faskes, _username_dipakai(client)))
+
+
+def buat_staf(client, nama: str, email: str) -> tuple[dict, str]:
+    """Staf internal tanpa kode PPK; username (bila dipakai Auth0) memakai awalan "staf" lalu nama orangnya."""
+    return _buat_akun(client, nama, email, PERAN_STAF, {},
+                      lambda: buat_username("staf", nama, _username_dipakai(client, PERAN_STAF)))
+
+
+def _buat_akun(client, nama: str, email: str, sapa_peran: str, meta: dict, username) -> tuple[dict, str]:
+    peran = role_id(sapa_peran)
     sandi = buat_sandi_awal()
     data = {
         "connection": getattr(client, "connection", DEFAULT_CONNECTION), "email": email, "name": nama,
         "password": sandi, "verify_email": False,
-        "app_metadata": {"sapa_peran": PERAN_PETUGAS, "kode_ppk": kode_ppk, "wajib_ganti_sandi": True},
+        "app_metadata": {"sapa_peran": sapa_peran, **meta, "wajib_ganti_sandi": True},
     }
     if pakai_username():
-        data["username"] = buat_username(kode_ppk, nama_faskes, _username_dipakai(client))
+        data["username"] = username()
     user = client.request("POST", "/api/v2/users", json=data)
     try:
         client.request("POST", f"/api/v2/roles/{quote(peran, safe='')}/users", json={"users": [user["user_id"]]})

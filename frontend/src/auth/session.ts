@@ -17,6 +17,9 @@ export function mapAuth0User(user: User, rolesClaim?: string): AuthUser | null {
     : roles.some(value => ['admin', 'Admin'].includes(value)) ? 'Admin'
     // Akun rumah sakit hanya mendapat peran Petugas RS bila tidak punya peran lain.
     : roles.some(value => ['viewer', 'Viewer'].includes(value)) ? 'viewer'
+    // Staf Internal bersama Petugas RS adalah salah atur: tetap Staf Internal supaya gerbang sandi awal dan nonaktif
+    // tampil; server menolak unduhan dan FKTP akun itu (gagal tertutup).
+    : roles.some(value => ['staf_internal', 'Staf Internal'].includes(value)) ? 'Staf Internal'
     : roles.some(value => ['petugas_rs', 'Petugas RS'].includes(value)) ? 'Petugas RS' : 'viewer';
   return {
     id: user.sub, sub: user.sub, username: user.nickname || user.email || user.sub,
@@ -106,7 +109,7 @@ export async function pastikanSesi(): Promise<void> {
 export type IsiSesi = { masuk?: unknown; peran?: unknown; nama?: unknown; kode?: unknown };
 
 // label_peran server (api/index.py role_label) -> label peran di antarmuka (sama dengan mapAuth0User).
-const PERAN_SESI: Record<string, string> = { super_admin: 'Super Admin', admin: 'Admin', viewer: 'viewer', petugas_rs: 'Petugas RS' };
+const PERAN_SESI: Record<string, string> = { super_admin: 'Super Admin', admin: 'Admin', viewer: 'viewer', petugas_rs: 'Petugas RS', staf_internal: 'Staf Internal' };
 
 /** Proyeksi sesi cookie ke AuthUser. Peran tak dikenal menjadi 'viewer'; server tetap penentu hak. */
 export function mapSesiBff(isi: IsiSesi | null | undefined): AuthUser | null {

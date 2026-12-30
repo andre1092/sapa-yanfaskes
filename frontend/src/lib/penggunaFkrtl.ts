@@ -11,7 +11,7 @@ export type PenggunaFkrtl = {
 export type StatusPengguna = 'aktif' | 'wajib_ganti' | 'nonaktif';
 export type SaringanPengguna = { cari: string; kabupaten: string; status: '' | StatusPengguna };
 
-export const statusPengguna = (p: PenggunaFkrtl): StatusPengguna =>
+export const statusPengguna = (p: Pick<PenggunaFkrtl, 'aktif' | 'wajib_ganti_sandi'>): StatusPengguna =>
   !p.aktif ? 'nonaktif' : p.wajib_ganti_sandi ? 'wajib_ganti' : 'aktif';
 
 export function ringkasPengguna(pengguna: readonly PenggunaFkrtl[], faskes: readonly { kode_ppk: string }[]) {
